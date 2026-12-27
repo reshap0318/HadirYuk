@@ -19,7 +19,8 @@ import (
 func (s *Services) QRCodeGenerate(ctx context.Context, req *dtos.QRCodeGenerateRequest) (*dtos.QRCodeGenerateResponse, error) {
 	s.Logger.LogStart("QRCodeGenerate", "Generating QR code for office %d", req.OfficeID)
 
-	expiresAt, err := time.Parse("2006-01-02 15:04", req.EndDate+" "+req.EndTime)
+	// The database returns local time, and the signature covers the zone, so parse in local time too.
+	expiresAt, err := time.ParseInLocation("2006-01-02 15:04", req.EndDate+" "+req.EndTime, time.Local)
 	if err != nil {
 		s.Logger.LogEndWithError("QRCodeGenerate", "Invalid date/time format: %v", err)
 		return nil, fmt.Errorf("format tanggal atau waktu tidak valid, gunakan YYYY-MM-DD dan HH:MM")
