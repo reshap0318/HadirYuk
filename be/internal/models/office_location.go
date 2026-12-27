@@ -13,7 +13,7 @@ type OfficeLocation struct {
 	Latitude      float64        `gorm:"not null" json:"latitude"`
 	Longitude     float64        `gorm:"not null" json:"longitude"`
 	RadiusMeters  int            `gorm:"not null" json:"radius_meters"`
-	IsActive      bool           `gorm:"not null;default:true" json:"is_active"`
+	IsActive      bool           `gorm:"not null" json:"is_active"`
 	CreatedAt     time.Time      `json:"created_at"`
 	UpdatedAt     time.Time      `json:"updated_at"`
 	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
