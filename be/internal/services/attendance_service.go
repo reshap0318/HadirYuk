@@ -91,6 +91,8 @@ func buildTodayStatus(now time.Time, activeSession *models.Attendance, occurrenc
 			if o.isActive() {
 				shiftDTO.Status = "active"
 			}
+		} else if now.After(o.End) {
+			shiftDTO.Status = "missed"
 		}
 
 		response.TodaysShifts = append(response.TodaysShifts, shiftDTO)
@@ -1154,6 +1156,19 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 		s.Logger.LogEndWithError("AttendanceCorrect", "Shift %d has invalid hours", existing.ShiftID)
 		return nil, errInvalidShiftHours
 	}
+
+	// A mistyped date would save hundreds of hours of work
+	const day = 24 * time.Hour
+	if timeIn.Before(shiftStartTime.Add(-day)) || timeIn.After(shiftEndTime.Add(day)) {
+		return nil, &helpers.FieldError{Field: "time_in", Message: "Jam check-in terlalu jauh dari jadwal shift tanggal " + existing.Date.Format("02/01/2006")}
+	}
+	if timeOut.After(shiftEndTime.Add(day)) {
+		return nil, &helpers.FieldError{Field: "time_out", Message: "Jam check-out terlalu jauh dari jadwal shift tanggal " + existing.Date.Format("02/01/2006")}
+	}
+	if timeOut.After(time.Now()) {
+		return nil, &helpers.FieldError{Field: "time_out", Message: "Jam check-out belum lewat"}
+	}
+
 	status := "present"
 	if timeIn.After(shiftStartTime) {
 		status = "late"

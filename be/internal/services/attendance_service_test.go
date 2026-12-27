@@ -121,6 +121,9 @@ func TestBuildTodayStatus(t *testing.T) {
 		crossDay bool
 	}{
 		{"day: before the shift", "2026-12-10 07:00", []models.Shift{dayShift}, nil, nil, "1:not_started", "waiting", 0, false},
+		{"day: missed", "2026-12-10 17:01", []models.Shift{dayShift}, nil, nil, "1:missed", "waiting", 0, false},
+		{"day: marked absent", "2026-12-10 18:00", []models.Shift{dayShift},
+			[]models.Attendance{testAttendance(1, dayShift, "2026-12-10", "", "")}, nil, "1:missed", "waiting", 1, false},
 		{"day: open", "2026-12-10 07:50", []models.Shift{dayShift}, nil, nil, "1:not_started", "checkin 1", 0, false},
 		{"day: done inside the window", "2026-12-10 16:50", []models.Shift{dayShift},
 			[]models.Attendance{testAttendance(1, dayShift, "2026-12-10", "2026-12-10 08:00", "2026-12-10 16:46")}, nil, "1:completed", "done", 1, false},

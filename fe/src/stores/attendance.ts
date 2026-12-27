@@ -55,7 +55,7 @@ export interface ITodaysShift {
   end_time: string // HH:mm
   color_code: string
   session?: IAttendanceSession // undefined if not yet checked in
-  status: 'not_started' | 'active' | 'completed'
+  status: 'not_started' | 'active' | 'completed' | 'missed'
 }
 
 /**

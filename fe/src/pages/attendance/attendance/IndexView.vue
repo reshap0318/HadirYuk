@@ -65,11 +65,22 @@ const isAllDone = computed(() => {
   return attendanceStore.currentAction?.action === 'done'
 })
 
+// "waiting" with nothing left to wait for: a shift ended without a check-in
+const isShiftMissed = computed(() => {
+  const shifts = attendanceStore.todaysShifts
+  return (
+    attendanceStore.currentAction?.action === 'waiting' &&
+    shifts.some((s) => s.status === 'missed') &&
+    !shifts.some((s) => s.status === 'not_started')
+  )
+})
+
 const buttonText = computed(() => {
   if (processingAction.value) return 'Memproses...'
   const action = attendanceStore.currentAction?.action
   if (action === 'checkout') return 'Check Out'
   if (action === 'done') return 'Selesai'
+  if (isShiftMissed.value) return 'Shift Terlewat'
   if (action === 'waiting') return 'Menunggu Shift...'
   return 'Check In'
 })
@@ -228,7 +239,12 @@ async function handleQRScan(codeValue: string) {
     } else if (action === 'done') {
       swal.info('Selesai', 'Absensi hari ini sudah selesai.')
     } else if (action === 'waiting') {
-      swal.info('Belum Waktunya', 'Belum ada shift yang bisa check-in saat ini.')
+      swal.info(
+        isShiftMissed.value ? 'Shift Terlewat' : 'Belum Waktunya',
+        isShiftMissed.value
+          ? 'Jam shift hari ini sudah lewat. Hubungi HR untuk koreksi absensi.'
+          : 'Belum ada shift yang bisa check-in saat ini.',
+      )
     } else {
       swal.error('Gagal', 'Status absensi belum termuat. Coba lagi.')
     }
