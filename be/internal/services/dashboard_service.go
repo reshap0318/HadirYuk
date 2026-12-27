@@ -267,7 +267,7 @@ func (s *Services) HRDashboard(ctx context.Context) (*dtos.HRDashboardResponse, 
 }
 
 // AttendanceSchedule returns shift schedules for a date range, sorted by name.
-// Without attendance.view-all only the caller's own schedule is returned.
+// Without canViewAllAssignments only the caller's own schedule is returned.
 func (s *Services) AttendanceSchedule(ctx context.Context, dateFrom, dateTo string) ([]dtos.ScheduleEmployeeDTO, error) {
 	s.Logger.LogStart("AttendanceSchedule", "Fetching schedule from %s to %s", dateFrom, dateTo)
 
@@ -302,7 +302,7 @@ func (s *Services) AttendanceSchedule(ctx context.Context, dateFrom, dateTo stri
 
 	// Get active assignments within the date range
 	var assignments []models.UserShiftAssignment
-	if s.Access.HasPermission(ctx, "attendance.view-all") {
+	if s.canViewAllAssignments(ctx) {
 		assignments, err = s.repo.UserShiftAssignment.FindAllInDateRange(nil, from, to, "User", "Shift")
 	} else {
 		assignments, err = s.repo.UserShiftAssignment.FindAllActiveForUserDateRange(nil, callerID, from, to, "User", "Shift")

@@ -238,7 +238,7 @@ HadirYuk
 - **Pre-condition:** HR Admin login
 - **Business Logic:**
   - Input: shift name, start time, end time, break duration, color code
-  - Validasi: nama shift unik, end time > start time
+  - Validasi: nama shift unik; end time lebih kecil dari start time berarti shift selesai keesokan harinya
   - Hitung total work hours otomatis
   - Simpan shift
 - **Post-condition:** Shift baru tersimpan
@@ -550,7 +550,7 @@ HadirYuk
 | -------------- | ------------ | ------------------------ |
 | Shift Name     | Input text   | Required, unique         |
 | Start Time     | Time picker  | Required                 |
-| End Time       | Time picker  | Required, > start time   |
+| End Time       | Time picker  | Required; earlier than start time = ends the next day |
 | Break Duration | Number       | Required, in minutes     |
 | Flexi Minutes  | Number       | Optional, minutes check-in/check-out opens early; does not excuse lateness |
 | Color Code     | Color picker | Required                 |

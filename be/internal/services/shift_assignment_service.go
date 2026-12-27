@@ -211,10 +211,15 @@ func (s *Services) ShiftBulkAssign(ctx context.Context, req dtos.ShiftBulkAssign
 	return result, nil
 }
 
+// canViewAllAssignments: whoever manages assignments must see them, also a custom role without attendance.view-all.
+func (s *Services) canViewAllAssignments(ctx context.Context) bool {
+	return s.Access.HasPermission(ctx, "attendance.view-all", "shift-assign.create", "shift-assign.update", "shift-assign.delete")
+}
+
 // ShiftGetUserAssignments returns paginated shift assignments for a specific user.
-// Someone else's assignments need attendance.view-all.
+// Someone else's assignments need canViewAllAssignments.
 func (s *Services) ShiftGetUserAssignments(ctx context.Context, userID uint, opts *repositories.QueryOptions) (*repositories.PagedResult[dtos.ShiftAssignmentDTO], error) {
-	if userID != helpers.GetCallerID(ctx) && !s.Access.HasPermission(ctx, "attendance.view-all") {
+	if userID != helpers.GetCallerID(ctx) && !s.canViewAllAssignments(ctx) {
 		return nil, helpers.ErrForbidden
 	}
 
@@ -248,7 +253,7 @@ func (s *Services) ShiftGetUserAssignments(ctx context.Context, userID uint, opt
 }
 
 // ShiftGetAllAssignments returns paginated shift assignments with search and date range filter.
-// Without attendance.view-all only the caller's own assignments are returned.
+// Without canViewAllAssignments only the caller's own assignments are returned.
 func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositories.QueryOptions, startDate, endDate *time.Time) (*repositories.PagedResult[dtos.ShiftAssignmentDTO], error) {
 	if opts == nil {
 		opts = &repositories.QueryOptions{}
@@ -264,7 +269,7 @@ func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositorie
 	}
 
 	var onlyUser *uint
-	if !s.Access.HasPermission(ctx, "attendance.view-all") {
+	if !s.canViewAllAssignments(ctx) {
 		callerID := helpers.GetCallerID(ctx)
 		onlyUser = &callerID
 	}
@@ -288,9 +293,9 @@ func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositorie
 }
 
 // ShiftGetUserActiveAssignment returns the active shift assignment for a user.
-// Someone else's assignment needs attendance.view-all.
+// Someone else's assignment needs canViewAllAssignments.
 func (s *Services) ShiftGetUserActiveAssignment(ctx context.Context, userID uint) (*dtos.ShiftAssignmentDTO, error) {
-	if userID != helpers.GetCallerID(ctx) && !s.Access.HasPermission(ctx, "attendance.view-all") {
+	if userID != helpers.GetCallerID(ctx) && !s.canViewAllAssignments(ctx) {
 		return nil, helpers.ErrForbidden
 	}
 
@@ -319,6 +324,21 @@ func (s *Services) ShiftUpdateAssignment(ctx context.Context, id uint, req dtos.
 	if err != nil {
 		s.Logger.LogEndWithError("ShiftUpdateAssignment", "Shift not found: %v", err)
 		return nil, &helpers.FieldError{Field: "shift", Message: "Shift not found"}
+	}
+
+	// Changing the shift of days that already passed would leave the old attendances without an assignment
+	// and make the nightly job mark the employee absent for the new shift.
+	if existing.ShiftID != req.Shift {
+		attended, err := s.repo.Attendance.Exists(nil, map[string]interface{}{
+			"user_id": existing.UserID, "shift_id": existing.ShiftID, "date": existing.StartDate.Format("2006-01-02"),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if attended || existing.StartDate.Before(startOfDay(time.Now())) {
+			s.Logger.LogEndWithError("ShiftUpdateAssignment", "Assignment %d has already started", id)
+			return nil, &helpers.FieldError{Field: "shift", Message: "Penugasan sudah berjalan. Akhiri penugasan ini, lalu buat penugasan baru untuk shift lain"}
+		}
 	}
 
 	startDate, endDate, err := parseAssignmentDates(req.StartDate, req.EndDate)

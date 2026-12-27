@@ -119,9 +119,7 @@ func (r *AttendanceRepository) FindHistory(tx *gorm.DB, userID uint, dateFrom, d
 		query = query.Where("status = ?", status)
 	}
 
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
+	query = preloadAttendance(query, preloads)
 
 	query = query.Order("date DESC, time_in DESC, id DESC")
 
@@ -180,9 +178,7 @@ func (r *AttendanceRepository) FindHistoryAll(tx *gorm.DB, userID *uint, departm
 		query = query.Where("status = ?", status)
 	}
 
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
+	query = preloadAttendance(query, preloads)
 
 	query = query.Order("date DESC, time_in DESC, id DESC")
 
@@ -251,9 +247,7 @@ func (r *AttendanceRepository) FindByDateAll(tx *gorm.DB, date time.Time, preloa
 	query := db.Model(&models.Attendance{}).
 		Where("date >= ? AND date < ?", startOfDay, endOfDay)
 
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
+	query = preloadAttendance(query, preloads)
 
 	var attendances []models.Attendance
 	if err := query.Find(&attendances).Error; err != nil {

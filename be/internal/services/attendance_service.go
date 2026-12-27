@@ -61,7 +61,7 @@ func buildTodayStatus(now time.Time, activeSession *models.Attendance, occurrenc
 		att := &attendances[i]
 		isActive := activeSession != nil && att.ID == activeSession.ID
 		_, end, ok := shiftWindow(att.Shift, att.Date)
-		if att.Date.Before(today) && !isActive && (!ok || end.Before(today)) {
+		if !isActive && (att.TimeIn == nil || att.Date.Before(today) && (!ok || !end.After(today))) {
 			continue
 		}
 		activeListed = activeListed || isActive
@@ -240,6 +240,11 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 
 	now := time.Now()
 
+	// MS-06: Auto-detect shift via findApplicableShift (supports cross-midnight shifts)
+	// Load the shifts before checking for an active session: on a double tap the other request must be seen by
+	// that check, otherwise this one would open a second overlapping shift.
+	shiftResult := s.findApplicableShift(userID, now)
+
 	// MS-05: Validate NO active session exists (check ALL dates, not just today)
 	activeSession, err := s.repo.Attendance.FindActiveSessionByUserID(nil, userID, "Shift")
 	if err != nil && err != gorm.ErrRecordNotFound {
@@ -254,8 +259,6 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 		}
 	}
 
-	// MS-06: Auto-detect shift via findApplicableShift (supports cross-midnight shifts)
-	shiftResult := s.findApplicableShift(userID, now)
 	if shiftResult == nil {
 		s.Logger.LogEndWithError("AttendanceCheckIn", "No applicable shift found for current time")
 		return nil, &helpers.CustomError{Message: "Tidak ada shift yang tersedia untuk check-in saat ini"}
@@ -379,6 +382,11 @@ func (s *Services) AttendanceQRCheckIn(ctx context.Context, req dtos.AttendanceQ
 
 	now := time.Now()
 
+	// Auto-detect shift (supports cross-midnight shifts)
+	// Load the shifts before checking for an active session: on a double tap the other request must be seen by
+	// that check, otherwise this one would open a second overlapping shift.
+	shiftResult := s.findApplicableShift(userID, now)
+
 	// Validate NO active session exists (check ALL dates)
 	activeSession, err := s.repo.Attendance.FindActiveSessionByUserID(nil, userID, "Shift")
 	if err != nil && err != gorm.ErrRecordNotFound {
@@ -393,8 +401,6 @@ func (s *Services) AttendanceQRCheckIn(ctx context.Context, req dtos.AttendanceQ
 		}
 	}
 
-	// Auto-detect shift (supports cross-midnight shifts)
-	shiftResult := s.findApplicableShift(userID, now)
 	if shiftResult == nil {
 		s.Logger.LogEndWithError("AttendanceQRCheckIn", "No applicable shift found")
 		return nil, &helpers.CustomError{Message: "Tidak ada shift yang tersedia untuk check-in saat ini"}
@@ -535,9 +541,7 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 		}
 
 		msg := fmt.Sprintf("Check-out via QR Code berhasil. Durasi kerja: %s", work.Duration)
-		if work.OvertimeMinutes > 0 {
-			msg += fmt.Sprintf(" (Lembur: %d menit)", work.OvertimeMinutes)
-		}
+		msg += checkOutNote(work, shiftEndTime, now)
 
 		_ = s.NotificationCreate(ctx, &NotificationCreateParams{
 			Type:    "info",
@@ -674,9 +678,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 		}
 
 		msg := fmt.Sprintf("Check-out berhasil di %s. Durasi kerja: %s", nearestOffice.Name, work.Duration)
-		if work.OvertimeMinutes > 0 {
-			msg += fmt.Sprintf(" (Lembur: %d menit)", work.OvertimeMinutes)
-		}
+		msg += checkOutNote(work, shiftEndTime, now)
 
 		_ = s.NotificationCreate(ctx, &NotificationCreateParams{
 			Type:    "info",
@@ -756,6 +758,9 @@ func shiftWindow(shift models.Shift, date time.Time) (start, end time.Time, ok b
 	return start, end, true
 }
 
+// maxAfterShift is how long after the shift end a check-out can still be real. Later means it was forgotten.
+const maxAfterShift = 24 * time.Hour
+
 // workResult holds the values saved when a session is closed or corrected.
 type workResult struct {
 	StatusOut       string
@@ -765,10 +770,15 @@ type workResult struct {
 }
 
 // calculateWork counts work from the shift start (coming early is not counted) and overtime from the shift end.
+// A forgotten check-out counts up to the shift end, without overtime.
 func calculateWork(shiftStart, shiftEnd, timeIn, timeOut time.Time) workResult {
 	work := workResult{StatusOut: "on_time"}
 	if timeOut.Before(shiftEnd) {
 		work.StatusOut = "early_leave"
+	}
+
+	if timeOut.After(shiftEnd.Add(maxAfterShift)) {
+		timeOut = shiftEnd
 	}
 
 	workStart := timeIn
@@ -784,6 +794,17 @@ func calculateWork(shiftStart, shiftEnd, timeIn, timeOut time.Time) workResult {
 	work.OvertimeMinutes = max(0, int(timeOut.Sub(overtimeStart).Minutes()))
 	work.Duration = fmt.Sprintf("%dh %dm", work.DurationMinutes/60, work.DurationMinutes%60)
 	return work
+}
+
+// checkOutNote is the last part of the check-out notification.
+func checkOutNote(work workResult, shiftEnd, now time.Time) string {
+	if now.After(shiftEnd.Add(maxAfterShift)) {
+		return ". Check-out lebih dari sehari setelah shift selesai, jadi dihitung sampai jam selesai shift. Hubungi HR kalau perlu dikoreksi"
+	}
+	if work.OvertimeMinutes > 0 {
+		return fmt.Sprintf(" (Lembur: %d menit)", work.OvertimeMinutes)
+	}
+	return ""
 }
 
 // buildShiftOccurrences lists the shifts dated yesterday, today and tomorrow, one per shift and date.
@@ -1146,6 +1167,13 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 
 	// The browser may send another UTC offset; shift hours are in server time.
 	timeIn, timeOut := req.TimeIn.Local(), req.TimeOut.Local()
+	// The form has no seconds: 08:00 for an unchanged 08:00:30 must not turn late into present.
+	if existing.TimeIn != nil && timeIn.Equal(existing.TimeIn.Truncate(time.Minute)) {
+		timeIn = *existing.TimeIn
+	}
+	if existing.TimeOut != nil && timeOut.Equal(existing.TimeOut.Truncate(time.Minute)) {
+		timeOut = *existing.TimeOut
+	}
 	if !timeOut.After(timeIn) {
 		return nil, &helpers.FieldError{Field: "time_out", Message: "Jam check-out harus setelah jam check-in"}
 	}
@@ -1158,11 +1186,10 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 	}
 
 	// A mistyped date would save hundreds of hours of work
-	const day = 24 * time.Hour
-	if timeIn.Before(shiftStartTime.Add(-day)) || timeIn.After(shiftEndTime.Add(day)) {
+	if timeIn.Before(shiftStartTime.Add(-maxAfterShift)) || timeIn.After(shiftEndTime.Add(maxAfterShift)) {
 		return nil, &helpers.FieldError{Field: "time_in", Message: "Jam check-in terlalu jauh dari jadwal shift tanggal " + existing.Date.Format("02/01/2006")}
 	}
-	if timeOut.After(shiftEndTime.Add(day)) {
+	if timeOut.After(shiftEndTime.Add(maxAfterShift)) {
 		return nil, &helpers.FieldError{Field: "time_out", Message: "Jam check-out terlalu jauh dari jadwal shift tanggal " + existing.Date.Format("02/01/2006")}
 	}
 	if timeOut.After(time.Now()) {

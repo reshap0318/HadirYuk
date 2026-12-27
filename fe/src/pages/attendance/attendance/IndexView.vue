@@ -242,7 +242,7 @@ async function handleQRScan(codeValue: string) {
       swal.info(
         isShiftMissed.value ? 'Shift Terlewat' : 'Belum Waktunya',
         isShiftMissed.value
-          ? 'Jam shift hari ini sudah lewat. Hubungi HR untuk koreksi absensi.'
+          ? 'Jam shift hari ini sudah lewat. Hubungi HR kalau Anda sebenarnya hadir.'
           : 'Belum ada shift yang bisa check-in saat ini.',
       )
     } else {

@@ -381,7 +381,7 @@ last_modified: 2026-06-15
 - **Priority:** P0
 - **Estimated Effort:** 4h
 - **Status:** [x]
-- **Note:** Implemented with auto-detect shift, window logic (15min buffer), multi-session support, photo validation (UUID + extension + size ≤ 5MB), file move from tmp to evidence
+- **Note:** Implemented with auto-detect shift, window logic (flexi_minutes), multi-session support, photo validation (UUID + extension + size ≤ 5MB), file move from tmp to evidence
 - **FSD Ref:**
   - §2.2.1 Functional Requirements — Check-in (Geotagging + Photo Evidence)
   - §3.5 User Interaction — Attendance Check-in (Geotagging)

@@ -218,7 +218,7 @@ func (s *Services) ShiftDelete(ctx context.Context, id uint) error {
 			return err
 		}
 		if inUse {
-			return &helpers.CustomError{Status: http.StatusUnprocessableEntity, Message: "Shift masih dipakai penugasan yang berjalan atau akan datang. Akhiri atau hapus penugasannya dulu."}
+			return &helpers.CustomError{Status: http.StatusUnprocessableEntity, Message: "Shift masih dipakai penugasan yang berjalan, akan datang, atau baru berakhir kemarin. Akhiri atau hapus penugasannya dulu."}
 		}
 
 		_, err = s.repo.Shift.Delete(tx, id)
