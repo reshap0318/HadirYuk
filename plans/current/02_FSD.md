@@ -803,7 +803,7 @@ flowchart TD
 | Ukuran foto terlalu besar          | "Ukuran foto terlalu besar (maks 5MB)"   | Retry upload            |
 | Sudah check-in untuk shift ini     | "Anda sudah melakukan check-in untuk shift [nama] hari ini" | Disable check-in button |
 | Ada session aktif belum check-out  | "Anda memiliki sesi check-in yang belum di-checkout dari tanggal [DD/MM]. Silakan check-out terlebih dahulu." | Redirect ke check-out |
-| Belum check-in saat check-out      | "Belum melakukan check-in"               | Redirect ke check-in    |
+| Belum check-in saat check-out      | "Tidak ada sesi yang berjalan: Anda belum check-in atau sudah check-out"| Redirect ke check-in    |
 | Check-out sebelum window           | "Belum waktunya check-out. Check-out dapat dilakukan setelah [HH:mm]" | Tidak simpan absensi |
 | Check-in di luar window            | "Waktu check-in di luar jendela shift yang diperbolehkan" | Tidak simpan absensi |
 | Tidak ada shift applicable         | "Tidak ada shift yang tersedia untuk check-in saat ini" | Tidak simpan absensi |

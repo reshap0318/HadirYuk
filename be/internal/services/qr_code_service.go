@@ -24,7 +24,7 @@ func (s *Services) QRCodeGenerate(ctx context.Context, req *dtos.QRCodeGenerateR
 	expiresAt, err := time.ParseInLocation("2006-01-02 15:04", req.EndDate+" "+req.EndTime, time.Local)
 	if err != nil {
 		s.Logger.LogEndWithError("QRCodeGenerate", "Invalid date/time format: %v", err)
-		return nil, fmt.Errorf("format tanggal atau waktu tidak valid, gunakan YYYY-MM-DD dan HH:MM")
+		return nil, &helpers.CustomError{Status: http.StatusUnprocessableEntity, Message: "Format tanggal atau waktu tidak valid, gunakan YYYY-MM-DD dan HH:MM"}
 	}
 
 	if !expiresAt.After(time.Now()) {

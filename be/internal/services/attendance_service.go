@@ -301,7 +301,7 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 	fotoPath, err := helpers.MoveFile(req.Image, "storage/public/tmp", "storage/public/attendance-evidence")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckIn", "Failed to move photo evidence: %v", err)
-		return nil, &helpers.CustomError{Message: "Gagal menyimpan foto bukti"}
+		return nil, &helpers.CustomError{Message: "Foto bukti gagal disimpan atau sudah dipakai. Muat ulang halaman untuk melihat status absensi"}
 	}
 
 	// Create attendance record (Date = shiftDate, not today, for cross-midnight shifts)
@@ -499,7 +499,7 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			s.Logger.LogEndWithError("AttendanceQRCheckOut", "No active session found")
-			return nil, &helpers.CustomError{Message: "Belum melakukan check-in"}
+			return nil, &helpers.CustomError{Message: "Tidak ada sesi yang berjalan: Anda belum check-in atau sudah check-out"}
 		}
 		s.Logger.LogEndWithError("AttendanceQRCheckOut", "Failed to fetch active session: %v", err)
 		return nil, err
@@ -612,7 +612,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			s.Logger.LogEndWithError("AttendanceCheckOut", "No active session found")
-			return nil, &helpers.CustomError{Message: "Belum melakukan check-in"}
+			return nil, &helpers.CustomError{Message: "Tidak ada sesi yang berjalan: Anda belum check-in atau sudah check-out"}
 		}
 		s.Logger.LogEndWithError("AttendanceCheckOut", "Failed to fetch active session: %v", err)
 		return nil, err
@@ -656,7 +656,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 	fotoPath, err := helpers.MoveFile(req.Image, "storage/public/tmp", "storage/public/attendance-evidence")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckOut", "Failed to move photo evidence: %v", err)
-		return nil, &helpers.CustomError{Message: "Gagal menyimpan foto bukti"}
+		return nil, &helpers.CustomError{Message: "Foto bukti gagal disimpan atau sudah dipakai. Muat ulang halaman untuk melihat status absensi"}
 	}
 
 	// Update attendance record

@@ -1058,7 +1058,7 @@ last_modified: 2026-06-15
 | T-030   | Check-out setelah check-in    | Record updated dengan duration                 | [ ]    |
 | T-030   | Check-out sebelum window      | Error "Belum waktunya check-out"               | [ ]    |
 | T-030   | Check-out lembur (> shiftEnd) | overtime_minutes terhitung              | [ ]    |
-| T-030   | Check-out tanpa check-in      | Error "Belum melakukan check-in"               | [ ]    |
+| T-030   | Check-out tanpa check-in      | Error "Tidak ada sesi yang berjalan: Anda belum check-in atau sudah check-out"| [ ]    |
 | T-046   | 2 shift berurutan (06-12 + 18-24) | Check-in/out keduanya berhasil          | [ ]    |
 | T-046   | Cross-day (malam 11/06 → pagi 12/06) | Session date tetap 11/06, overtime terhitung | [ ]    |
 | T-046   | Auto-detect shift             | Sistem pilih shift yang applicable berdasarkan waktu | [ ]    |
