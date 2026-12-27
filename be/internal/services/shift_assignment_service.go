@@ -212,7 +212,12 @@ func (s *Services) ShiftBulkAssign(ctx context.Context, req dtos.ShiftBulkAssign
 }
 
 // ShiftGetUserAssignments returns paginated shift assignments for a specific user.
+// Someone else's assignments need attendance.view-all.
 func (s *Services) ShiftGetUserAssignments(ctx context.Context, userID uint, opts *repositories.QueryOptions) (*repositories.PagedResult[dtos.ShiftAssignmentDTO], error) {
+	if userID != helpers.GetCallerID(ctx) && !s.Access.HasPermission(ctx, "attendance.view-all") {
+		return nil, helpers.ErrForbidden
+	}
+
 	if opts == nil {
 		opts = &repositories.QueryOptions{}
 	}
@@ -243,6 +248,7 @@ func (s *Services) ShiftGetUserAssignments(ctx context.Context, userID uint, opt
 }
 
 // ShiftGetAllAssignments returns paginated shift assignments with search and date range filter.
+// Without attendance.view-all only the caller's own assignments are returned.
 func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositories.QueryOptions, startDate, endDate *time.Time) (*repositories.PagedResult[dtos.ShiftAssignmentDTO], error) {
 	if opts == nil {
 		opts = &repositories.QueryOptions{}
@@ -257,7 +263,15 @@ func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositorie
 		opts.Preloads = []string{"User", "Shift"}
 	}
 
-	result, err := s.repo.UserShiftAssignment.FindAllWithSearch(nil, opts, startDate, endDate)
+	var result *repositories.PagedResult[models.UserShiftAssignment]
+	err := s.repo.TxManager.WithinTransaction(func(tx *gorm.DB) error {
+		if !s.Access.HasPermission(ctx, "attendance.view-all") {
+			tx = tx.Where("user_shift_assignments.user_id = ?", helpers.GetCallerID(ctx))
+		}
+		var err error
+		result, err = s.repo.UserShiftAssignment.FindAllWithSearch(tx, opts, startDate, endDate)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +291,12 @@ func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositorie
 }
 
 // ShiftGetUserActiveAssignment returns the active shift assignment for a user.
+// Someone else's assignment needs attendance.view-all.
 func (s *Services) ShiftGetUserActiveAssignment(ctx context.Context, userID uint) (*dtos.ShiftAssignmentDTO, error) {
+	if userID != helpers.GetCallerID(ctx) && !s.Access.HasPermission(ctx, "attendance.view-all") {
+		return nil, helpers.ErrForbidden
+	}
+
 	assignment, err := s.repo.UserShiftAssignment.FindByUserID(nil, userID, "User", "Shift")
 	if err != nil {
 		return nil, helpers.ErrNotFound

@@ -1,8 +1,11 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/reshap0318/hadirYuk/internal/dtos"
@@ -263,7 +266,8 @@ func (s *Services) HRDashboard(ctx context.Context) (*dtos.HRDashboardResponse, 
 	}, nil
 }
 
-// AttendanceSchedule returns all employees' shift schedules for a date range.
+// AttendanceSchedule returns shift schedules for a date range, sorted by name.
+// Without attendance.view-all only the caller's own schedule is returned.
 func (s *Services) AttendanceSchedule(ctx context.Context, dateFrom, dateTo string) ([]dtos.ScheduleEmployeeDTO, error) {
 	s.Logger.LogStart("AttendanceSchedule", "Fetching schedule from %s to %s", dateFrom, dateTo)
 
@@ -273,20 +277,30 @@ func (s *Services) AttendanceSchedule(ctx context.Context, dateFrom, dateTo stri
 		return nil, helpers.ErrInvalidToken
 	}
 
-	from, err := time.Parse("2006-01-02", dateFrom)
+	from, err := time.ParseInLocation("2006-01-02", dateFrom, time.Local)
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceSchedule", "Invalid date_from: %v", err)
 		return nil, &helpers.FieldError{Field: "date_from", Message: "Format tanggal tidak valid, gunakan YYYY-MM-DD"}
 	}
 
-	to, err := time.Parse("2006-01-02", dateTo)
+	to, err := time.ParseInLocation("2006-01-02", dateTo, time.Local)
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceSchedule", "Invalid date_to: %v", err)
 		return nil, &helpers.FieldError{Field: "date_to", Message: "Format tanggal tidak valid, gunakan YYYY-MM-DD"}
 	}
 
-	// Get all active assignments within the date range
-	assignments, err := s.repo.UserShiftAssignment.FindAllInDateRange(nil, from, to, "User", "Shift")
+	if to.Before(from) {
+		s.Logger.LogEndWithError("AttendanceSchedule", "date_to %s is before date_from %s", dateTo, dateFrom)
+		return nil, &helpers.FieldError{Field: "date_to", Message: "Tanggal akhir tidak boleh sebelum tanggal awal"}
+	}
+
+	// Get active assignments within the date range
+	var assignments []models.UserShiftAssignment
+	if s.Access.HasPermission(ctx, "attendance.view-all") {
+		assignments, err = s.repo.UserShiftAssignment.FindAllInDateRange(nil, from, to, "User", "Shift")
+	} else {
+		assignments, err = s.repo.UserShiftAssignment.FindAllActiveForUserDateRange(nil, callerID, from, to, "User", "Shift")
+	}
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceSchedule", "Failed to fetch assignments: %v", err)
 		return nil, err
@@ -346,6 +360,13 @@ func (s *Services) AttendanceSchedule(ctx context.Context, dateFrom, dateTo stri
 	for _, user := range userMap {
 		result = append(result, *user)
 	}
+	// Map order is random, and the handler cuts pages from this list.
+	slices.SortFunc(result, func(a, b dtos.ScheduleEmployeeDTO) int {
+		return cmp.Or(
+			strings.Compare(strings.ToLower(a.UserName), strings.ToLower(b.UserName)),
+			cmp.Compare(a.UserID, b.UserID),
+		)
+	})
 
 	s.Logger.LogEnd("AttendanceSchedule", "Found %d employees with schedules", len(result))
 	return result, nil

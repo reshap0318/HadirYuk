@@ -40,7 +40,7 @@ func (h *Handlers) ShiftGetUserAssignments(c *gin.Context) {
 	}
 
 	if userIDStr == "" {
-		// List all assignments (admin view)
+		// List assignments: everyone's with attendance.view-all, otherwise the caller's own
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "10"))
 		search := c.Query("search")
@@ -55,12 +55,12 @@ func (h *Handlers) ShiftGetUserAssignments(c *gin.Context) {
 
 		var startDate, endDate *time.Time
 		if startStr := c.Query("start_date"); startStr != "" {
-			if parsed, err := time.Parse("2006-01-02", startStr); err == nil {
+			if parsed, err := time.ParseInLocation("2006-01-02", startStr, time.Local); err == nil {
 				startDate = &parsed
 			}
 		}
 		if endStr := c.Query("end_date"); endStr != "" {
-			if parsed, err := time.Parse("2006-01-02", endStr); err == nil {
+			if parsed, err := time.ParseInLocation("2006-01-02", endStr, time.Local); err == nil {
 				endDate = &parsed
 			}
 		}
