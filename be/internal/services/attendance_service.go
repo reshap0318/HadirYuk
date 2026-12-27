@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -384,6 +385,11 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 	})
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckIn", "Failed to create attendance: %v", err)
+		// The unique index stops two check-ins sent at the same moment. Keep the photo:
+		// on a double tap both requests use the same file, and the saved attendance needs it.
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return nil, &helpers.CustomError{Message: fmt.Sprintf("Absensi untuk shift %s hari ini sudah tercatat", applicableShift.Shift.Name)}
+		}
 		if _, rollbackErr := helpers.MoveFile(req.Image, "storage/public/attendance-evidence", "storage/public/tmp"); rollbackErr != nil {
 			s.Logger.LogEndWithError("AttendanceCheckIn", "Failed to rollback photo move: %v", rollbackErr)
 		}
@@ -506,6 +512,10 @@ func (s *Services) AttendanceQRCheckIn(ctx context.Context, req dtos.AttendanceQ
 	})
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceQRCheckIn", "Failed to create attendance: %v", err)
+		// The unique index stops two check-ins sent at the same moment.
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return nil, &helpers.CustomError{Message: fmt.Sprintf("Absensi untuk shift %s hari ini sudah tercatat", applicableShift.Shift.Name)}
+		}
 		return nil, err
 	}
 

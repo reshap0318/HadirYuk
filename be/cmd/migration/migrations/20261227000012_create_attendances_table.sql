@@ -1,0 +1,40 @@
+-- +goose Up
+CREATE TABLE IF NOT EXISTS attendances (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    shift_id BIGINT UNSIGNED NOT NULL,
+    date DATE NOT NULL,
+    office_id BIGINT UNSIGNED NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'absent',
+    status_out VARCHAR(20) NULL,
+    time_in DATETIME(3) NULL,
+    lat_in DOUBLE NULL,
+    lng_in DOUBLE NULL,
+    image_in VARCHAR(255) NULL,
+    distance_meters DOUBLE NULL,
+    time_out DATETIME(3) NULL,
+    lat_out DOUBLE NULL,
+    lng_out DOUBLE NULL,
+    image_out VARCHAR(255) NULL,
+    duration VARCHAR(20) NULL,
+    duration_minutes BIGINT NOT NULL DEFAULT 0,
+    overtime_minutes BIGINT NOT NULL DEFAULT 0,
+    corrected_by BIGINT UNSIGNED NULL,
+    corrected_at DATETIME(3) NULL,
+    correction_reason TEXT NULL,
+    created_at DATETIME(3) NULL,
+    updated_at DATETIME(3) NULL,
+    deleted_at DATETIME(3) NULL,
+    KEY idx_attendances_user_id (user_id),
+    KEY idx_attendances_shift_id (shift_id),
+    KEY idx_attendances_date (date),
+    KEY idx_attendances_office_id (office_id),
+    KEY idx_attendances_corrected_by (corrected_by),
+    KEY idx_attendances_deleted_at (deleted_at),
+    CONSTRAINT fk_attendances_office FOREIGN KEY (office_id) REFERENCES office_locations (id),
+    CONSTRAINT fk_attendances_shift FOREIGN KEY (shift_id) REFERENCES shifts (id),
+    CONSTRAINT fk_attendances_user FOREIGN KEY (user_id) REFERENCES users (id)
+);
+
+-- +goose Down
+DROP TABLE IF EXISTS attendances;

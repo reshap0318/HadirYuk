@@ -1,17 +1,23 @@
 package main
 
 import (
+	"context"
+	"embed"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 
 	"github.com/joho/godotenv"
+	"github.com/pressly/goose/v3"
 	"github.com/reshap0318/hadirYuk/cmd/migration/seeders"
 	"github.com/reshap0318/hadirYuk/internal/database"
 	"github.com/reshap0318/hadirYuk/internal/helpers"
-	"github.com/reshap0318/hadirYuk/internal/models"
 	"gorm.io/gorm"
 )
+
+//go:embed migrations/*.sql
+var embedMigrations embed.FS
 
 func main() {
 	// Load .env file
@@ -31,8 +37,12 @@ func main() {
 		log.Fatal("Database configuration is incomplete. Please set DB_HOST, DB_PORT, DB_USERNAME, and DB_DATABASE")
 	}
 
+	if dbConnection != "mysql" {
+		log.Fatalf("Migrations are written for MySQL only, got DB_CONNECTION=%s", dbConnection)
+	}
+
 	// Initialize database connection
-	db := initDB(dbConnection, dbHost, dbPort, dbUser, dbPassword, dbName)
+	db := initDB(dbHost, dbPort, dbUser, dbPassword, dbName)
 
 	// Parse command
 	if len(os.Args) < 2 {
@@ -58,9 +68,10 @@ func main() {
 	case "dummy":
 		runDummySeed(db)
 	case "refresh":
-		runMigration(db, "down")
-		runMigration(db, "up")
+		runMigration(db, "reset")
 		runSeed(db)
+	case "status":
+		runStatus(db)
 	default:
 		printUsage()
 		os.Exit(1)
@@ -71,11 +82,12 @@ func printUsage() {
 	fmt.Println("Usage: go run cmd/migration/main.go <command>")
 	fmt.Println()
 	fmt.Println("Commands:")
-	fmt.Println("  up         Create/update tables, existing data is kept")
+	fmt.Println("  up         Apply pending migrations, existing data is kept")
 	fmt.Println("  up --seed  Same as up, then insert default data (first install)")
-	fmt.Println("  down       Drop all migrated tables")
+	fmt.Println("  down       Rollback last migration")
 	fmt.Println("  dummy      Insert dummy portfolio/demo data (employees, shifts, attendance history)")
-	fmt.Println("  refresh    Drop all tables, recreate, and seed data")
+	fmt.Println("  refresh    Rollback all, re-apply migrations, and seed data")
+	fmt.Println("  status     Show migration status")
 	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  go run cmd/migration/main.go up")
@@ -83,59 +95,69 @@ func printUsage() {
 	fmt.Println("  go run cmd/migration/main.go up --seed")
 	fmt.Println("  go run cmd/migration/main.go dummy")
 	fmt.Println("  go run cmd/migration/main.go refresh")
+	fmt.Println("  go run cmd/migration/main.go status")
+}
+
+func createProvider(db *gorm.DB) *goose.Provider {
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatalf("Failed to get database connection: %v", err)
+	}
+	migrations, err := fs.Sub(embedMigrations, "migrations")
+	if err != nil {
+		log.Fatalf("Failed to read migrations: %v", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectMySQL, sqlDB, migrations)
+	if err != nil {
+		log.Fatalf("Failed to create migration provider: %v", err)
+	}
+	return provider
 }
 
 func runMigration(db *gorm.DB, command string) {
+	provider := createProvider(db)
+	ctx := context.Background()
+
 	switch command {
 	case "up":
 		fmt.Println("Running migrations...")
-
-		// AutoMigrate all models
-		err := db.AutoMigrate(
-			&models.User{},
-			&models.UserProfile{},
-			&models.PasswordReset{},
-			&models.Permission{},
-			&models.Role{},
-			&models.RoleHasPermission{},
-			&models.UserHasRole{},
-			&models.Notification{},
-			&models.Shift{},
-			&models.OfficeLocation{},
-			&models.UserShiftAssignment{},
-			&models.Attendance{},
-			&models.QRCode{},
-		)
+		results, err := provider.Up(ctx)
 		if err != nil {
 			log.Fatalf("Migration failed: %v", err)
 		}
-
-		fmt.Println("✓ Migration completed successfully!")
+		fmt.Printf("✓ Applied %d migration(s) successfully!\n", len(results))
+		for _, r := range results {
+			fmt.Printf("  → %s (%s)\n", r.Source.Path, r.Duration)
+		}
 
 	case "down":
-		fmt.Println("Rolling back migrations...")
-
-		// Drop tables in correct order (foreign key constraints)
-		err := db.Migrator().DropTable(
-			&models.UserShiftAssignment{},
-			&models.Attendance{},
-			&models.QRCode{},
-			&models.OfficeLocation{},
-			&models.Shift{},
-			&models.UserProfile{},
-			&models.Notification{},
-			&models.UserHasRole{},
-			&models.RoleHasPermission{},
-			&models.Role{},
-			&models.Permission{},
-			&models.PasswordReset{},
-			&models.User{},
-		)
+		fmt.Println("Rolling back last migration...")
+		result, err := provider.Down(ctx)
 		if err != nil {
 			log.Fatalf("Rollback failed: %v", err)
 		}
+		fmt.Printf("✓ Rolled back %s successfully!\n", result.Source.Path)
 
-		fmt.Println("✓ Rollback completed successfully!")
+	case "reset":
+		fmt.Println("Rolling back all migrations...")
+		results, err := provider.DownTo(ctx, 0)
+		if err != nil {
+			log.Fatalf("Reset failed: %v", err)
+		}
+		fmt.Printf("✓ Rolled back %d migration(s)\n", len(results))
+		runMigration(db, "up")
+	}
+}
+
+func runStatus(db *gorm.DB) {
+	statuses, err := createProvider(db).Status(context.Background())
+	if err != nil {
+		log.Fatalf("Failed to get migration status: %v", err)
+	}
+
+	fmt.Println("Migration status:")
+	for _, m := range statuses {
+		fmt.Printf("  [%s] %s\n", m.State, m.Source.Path)
 	}
 }
 
@@ -163,28 +185,14 @@ func runDummySeed(db *gorm.DB) {
 	fmt.Println("\n✅ Dummy data seeding completed!")
 }
 
-func initDB(dbConnection, dbHost, dbPort, dbUser, dbPassword, dbName string) *gorm.DB {
-	var db *gorm.DB
-	var err error
-
-	if dbConnection == "postgres" || dbConnection == "postgresql" {
-		db, err = database.NewPostgreSQL(database.PostgreSQLConfig{
-			Host:     dbHost,
-			Port:     dbPort,
-			User:     dbUser,
-			Password: dbPassword,
-			DBName:   dbName,
-		})
-	} else {
-		db, err = database.NewMySQL(database.MySQLConfig{
-			Host:     dbHost,
-			Port:     dbPort,
-			User:     dbUser,
-			Password: dbPassword,
-			DBName:   dbName,
-		})
-	}
-
+func initDB(dbHost, dbPort, dbUser, dbPassword, dbName string) *gorm.DB {
+	db, err := database.NewMySQL(database.MySQLConfig{
+		Host:     dbHost,
+		Port:     dbPort,
+		User:     dbUser,
+		Password: dbPassword,
+		DBName:   dbName,
+	})
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}

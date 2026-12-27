@@ -49,30 +49,3 @@ type Attendance struct {
 func (Attendance) TableName() string {
 	return "attendances"
 }
-
-func (Attendance) GORMIndexes() []gorm.Index {
-	return []gorm.Index{
-		&AttendanceUserDateShiftIndex{},
-	}
-}
-
-// AttendanceUserDateShiftIndex defines the unique constraint (user_id, date, shift_id).
-type AttendanceUserDateShiftIndex struct {
-	gorm.Index
-}
-
-func (AttendanceUserDateShiftIndex) TableName() string {
-	return "attendances"
-}
-
-func (AttendanceUserDateShiftIndex) Name() string {
-	return "idx_user_date_shift"
-}
-
-func (AttendanceUserDateShiftIndex) IsUnique() bool {
-	return true
-}
-
-func (AttendanceUserDateShiftIndex) Columns() []string {
-	return []string{"user_id", "date", "shift_id"}
-}
