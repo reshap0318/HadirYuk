@@ -7,6 +7,7 @@ import (
 
 	"github.com/reshap0318/hadirYuk/internal/dtos"
 	"github.com/reshap0318/hadirYuk/internal/helpers"
+	"github.com/reshap0318/hadirYuk/internal/models"
 )
 
 func (s *Services) EmployeeDashboard(ctx context.Context) (*dtos.EmployeeDashboardResponse, error) {
@@ -96,6 +97,19 @@ func (s *Services) getUpcomingShifts(ctx context.Context, userID uint, now time.
 	return result, nil
 }
 
+// dailyStatusByUser counts each person once: late if any of their records is late,
+// else present, else absent.
+func dailyStatusByUser(attendances []models.Attendance) map[uint]string {
+	rank := map[string]int{"absent": 1, "present": 2, "late": 3}
+	result := make(map[uint]string)
+	for _, att := range attendances {
+		if rank[att.Status] > rank[result[att.UserID]] {
+			result[att.UserID] = att.Status
+		}
+	}
+	return result
+}
+
 func (s *Services) HRDashboard(ctx context.Context) (*dtos.HRDashboardResponse, error) {
 	s.Logger.LogStart("HRDashboard", "Fetching HR dashboard data")
 
@@ -117,23 +131,12 @@ func (s *Services) HRDashboard(ctx context.Context) (*dtos.HRDashboardResponse, 
 	}
 
 	// Count by status
-	presentCount := 0
-	lateCount := 0
-	absentCount := 0
 	totalOvertime := 0
 	checkedInUserIDs := make(map[uint]bool)
 	var recentActivity []dtos.RecentActivityDTO
 
 	for _, att := range todayAttendances {
 		checkedInUserIDs[att.UserID] = true
-		switch att.Status {
-		case "present":
-			presentCount++
-		case "late":
-			lateCount++
-		case "absent":
-			absentCount++
-		}
 		totalOvertime += att.OvertimeMinutes
 
 		// Build recent activity
@@ -168,6 +171,19 @@ func (s *Services) HRDashboard(ctx context.Context) (*dtos.HRDashboardResponse, 
 				Time:      *att.TimeOut,
 				Status:    att.Status,
 			})
+		}
+	}
+
+	userStatus := dailyStatusByUser(todayAttendances)
+	presentCount, lateCount, absentCount := 0, 0, 0
+	for _, status := range userStatus {
+		switch status {
+		case "present":
+			presentCount++
+		case "late":
+			lateCount++
+		case "absent":
+			absentCount++
 		}
 	}
 
@@ -217,20 +233,13 @@ func (s *Services) HRDashboard(ctx context.Context) (*dtos.HRDashboardResponse, 
 		}
 		departmentMap[dept].TotalEmployees++
 
-		if checkedInUserIDs[u.ID] {
-			for _, att := range todayAttendances {
-				if att.UserID == u.ID {
-					switch att.Status {
-					case "present":
-						departmentMap[dept].Present++
-					case "late":
-						departmentMap[dept].Late++
-					case "absent":
-						departmentMap[dept].Absent++
-					}
-					break
-				}
-			}
+		switch userStatus[u.ID] {
+		case "present":
+			departmentMap[dept].Present++
+		case "late":
+			departmentMap[dept].Late++
+		case "absent":
+			departmentMap[dept].Absent++
 		}
 	}
 

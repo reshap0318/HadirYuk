@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,6 +25,11 @@ func (s *Services) QRCodeGenerate(ctx context.Context, req *dtos.QRCodeGenerateR
 	if err != nil {
 		s.Logger.LogEndWithError("QRCodeGenerate", "Invalid date/time format: %v", err)
 		return nil, fmt.Errorf("format tanggal atau waktu tidak valid, gunakan YYYY-MM-DD dan HH:MM")
+	}
+
+	if !expiresAt.After(time.Now()) {
+		s.Logger.LogEndWithError("QRCodeGenerate", "Expiry already passed: %v", expiresAt)
+		return nil, &helpers.CustomError{Status: http.StatusUnprocessableEntity, Message: "Waktu berakhir sudah lewat, pilih waktu yang akan datang"}
 	}
 
 	var result *models.QRCode
@@ -110,7 +116,7 @@ func (s *Services) QRCodeRevoke(ctx context.Context, id uint) (*dtos.QRCodeDTO, 
 		}
 
 		if !qrCode.IsActive {
-			return fmt.Errorf("qr code already revoked")
+			return &helpers.CustomError{Status: http.StatusUnprocessableEntity, Message: "QR code sudah dicabut"}
 		}
 
 		now := time.Now()

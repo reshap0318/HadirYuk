@@ -61,6 +61,17 @@ func (r *UserShiftAssignmentRepository) FindAllActiveForUserDate(tx *gorm.DB, us
 	return assignments, nil
 }
 
+// IsShiftInUse reports whether a current or future active assignment of a non-deleted user uses the shift.
+func (r *UserShiftAssignmentRepository) IsShiftInUse(tx *gorm.DB, shiftID uint) (bool, error) {
+	var count int64
+	err := r.getDB(tx).Model(&models.UserShiftAssignment{}).
+		Joins("JOIN users ON users.id = user_shift_assignments.user_id AND users.deleted_at IS NULL").
+		Where("shift_id = ? AND is_active = ?", shiftID, true).
+		Where("end_date IS NULL OR end_date >= ?", time.Now().Format("2006-01-02")).
+		Count(&count).Error
+	return count > 0, err
+}
+
 // FindByUserIDWithHistory finds all shift assignments for a user (including inactive).
 func (r *UserShiftAssignmentRepository) FindByUserIDWithHistory(tx *gorm.DB, userID uint, opts *QueryOptions, preloads ...string) (*PagedResult[models.UserShiftAssignment], error) {
 	db := r.getDB(tx)
@@ -128,8 +139,8 @@ func (r *UserShiftAssignmentRepository) FindOverlappingAssignments(tx *gorm.DB, 
 
 	// Overlap: new_start <= existing_end (or existing_end is NULL/ongoing)
 	if endDate == nil {
-		// New assignment is ongoing — overlaps with anything that started before or on new_start
-		query = query.Where("end_date IS NULL OR start_date <= ?", startDate)
+		// New assignment is ongoing — overlaps with anything that has not ended before new_start
+		query = query.Where("end_date IS NULL OR ? <= end_date", startDate)
 	} else {
 		// New assignment has end date
 		query = query.Where("(end_date IS NULL OR ? <= end_date) AND start_date <= ?", startDate, *endDate)
