@@ -263,15 +263,12 @@ func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositorie
 		opts.Preloads = []string{"User", "Shift"}
 	}
 
-	var result *repositories.PagedResult[models.UserShiftAssignment]
-	err := s.repo.TxManager.WithinTransaction(func(tx *gorm.DB) error {
-		if !s.Access.HasPermission(ctx, "attendance.view-all") {
-			tx = tx.Where("user_shift_assignments.user_id = ?", helpers.GetCallerID(ctx))
-		}
-		var err error
-		result, err = s.repo.UserShiftAssignment.FindAllWithSearch(tx, opts, startDate, endDate)
-		return err
-	})
+	var onlyUser *uint
+	if !s.Access.HasPermission(ctx, "attendance.view-all") {
+		callerID := helpers.GetCallerID(ctx)
+		onlyUser = &callerID
+	}
+	result, err := s.repo.UserShiftAssignment.FindAllWithSearch(nil, opts, onlyUser, startDate, endDate)
 	if err != nil {
 		return nil, err
 	}

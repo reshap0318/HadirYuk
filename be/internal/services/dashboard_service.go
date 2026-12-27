@@ -294,6 +294,12 @@ func (s *Services) AttendanceSchedule(ctx context.Context, dateFrom, dateTo stri
 		return nil, &helpers.FieldError{Field: "date_to", Message: "Tanggal akhir tidak boleh sebelum tanggal awal"}
 	}
 
+	// Every day in the range becomes a row in memory.
+	if to.After(from.AddDate(1, 0, 0)) {
+		s.Logger.LogEndWithError("AttendanceSchedule", "Range %s to %s is too long", dateFrom, dateTo)
+		return nil, &helpers.FieldError{Field: "date_to", Message: "Rentang tanggal maksimal satu tahun"}
+	}
+
 	// Get active assignments within the date range
 	var assignments []models.UserShiftAssignment
 	if s.Access.HasPermission(ctx, "attendance.view-all") {

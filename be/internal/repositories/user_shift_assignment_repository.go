@@ -203,7 +203,7 @@ func (r *UserShiftAssignmentRepository) FindAllInDateRange(tx *gorm.DB, startDat
 }
 
 // FindAllWithSearch finds all assignments with search on user name, email, and shift name.
-func (r *UserShiftAssignmentRepository) FindAllWithSearch(tx *gorm.DB, opts *QueryOptions, startDate, endDate *time.Time) (*PagedResult[models.UserShiftAssignment], error) {
+func (r *UserShiftAssignmentRepository) FindAllWithSearch(tx *gorm.DB, opts *QueryOptions, userID *uint, startDate, endDate *time.Time) (*PagedResult[models.UserShiftAssignment], error) {
 	db := r.getDB(tx)
 	var instance *models.UserShiftAssignment
 
@@ -212,6 +212,10 @@ func (r *UserShiftAssignmentRepository) FindAllWithSearch(tx *gorm.DB, opts *Que
 	// Preload relations
 	for _, preload := range opts.Preloads {
 		query = query.Preload(preload)
+	}
+
+	if userID != nil {
+		query = query.Where("user_shift_assignments.user_id = ?", *userID)
 	}
 
 	// Search with JOINs
