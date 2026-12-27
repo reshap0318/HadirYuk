@@ -1031,6 +1031,11 @@ func (s *Services) AttendanceHistory(ctx context.Context, req dtos.AttendanceHis
 func (s *Services) AttendanceHistoryAll(ctx context.Context, req dtos.AttendanceHistoryRequest) (*repositories.PagedResult[dtos.AttendanceHistoryDTO], error) {
 	s.Logger.LogStart("AttendanceHistoryAll", "Fetching all attendance history")
 
+	if !s.Access.HasPermission(ctx, "attendance.view-all") {
+		s.Logger.LogEndWithError("AttendanceHistoryAll", "Caller may not view all attendances")
+		return nil, helpers.ErrForbidden
+	}
+
 	dateFrom := validDateFilter(req.DateFrom)
 	dateTo := validDateFilter(req.DateTo)
 

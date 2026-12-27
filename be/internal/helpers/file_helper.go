@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 var defaultAllowedExts = map[string]bool{
@@ -113,20 +114,29 @@ func GetFileURL(path string) string {
 	return fmt.Sprintf("%s/%s", strings.TrimRight(baseURL, "/"), normalizedPath)
 }
 
-func CopyFile(fileUUID, srcDir, destDir string) (string, error) {
-	if fileUUID == "" {
-		return "", fmt.Errorf("file UUID is empty")
+// findByUUID returns the path of the file in dir whose name is the given upload UUID.
+// The ID comes from the user and ends up in a glob pattern, so only the plain 36-character
+// form is accepted: "../", "*" and the like would reach other people's files.
+func findByUUID(fileUUID, dir string) (string, error) {
+	if len(fileUUID) != 36 || uuid.Validate(fileUUID) != nil {
+		return "", &CustomError{Message: "ID file tidak valid, unggah ulang filenya"}
 	}
 
-	files, err := filepath.Glob(filepath.Join(srcDir, fileUUID+".*"))
+	files, err := filepath.Glob(filepath.Join(dir, fileUUID+".*"))
 	if err != nil {
 		return "", fmt.Errorf("failed to search file: %w", err)
 	}
 	if len(files) == 0 {
 		return "", fmt.Errorf("file not found for uuid: %s", fileUUID)
 	}
+	return files[0], nil
+}
 
-	srcPath := files[0]
+func CopyFile(fileUUID, srcDir, destDir string) (string, error) {
+	srcPath, err := findByUUID(fileUUID, srcDir)
+	if err != nil {
+		return "", err
+	}
 	ext := filepath.Ext(srcPath)
 	destPath := filepath.Join(destDir, fileUUID+ext)
 
@@ -171,19 +181,10 @@ type FileMetadata struct {
 }
 
 func GetFileMetadata(fileUUID, dir string) (*FileMetadata, error) {
-	if fileUUID == "" {
-		return nil, fmt.Errorf("file UUID is empty")
-	}
-
-	files, err := filepath.Glob(filepath.Join(dir, fileUUID+".*"))
+	srcPath, err := findByUUID(fileUUID, dir)
 	if err != nil {
-		return nil, fmt.Errorf("failed to search file: %w", err)
+		return nil, err
 	}
-	if len(files) == 0 {
-		return nil, fmt.Errorf("file not found for uuid: %s", fileUUID)
-	}
-
-	srcPath := files[0]
 	info, err := os.Stat(srcPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to stat file: %w", err)
@@ -202,19 +203,10 @@ func GetFileMetadata(fileUUID, dir string) (*FileMetadata, error) {
 }
 
 func MoveFile(fileUUID, srcDir, destDir string) (string, error) {
-	if fileUUID == "" {
-		return "", fmt.Errorf("file UUID is empty")
-	}
-
-	files, err := filepath.Glob(filepath.Join(srcDir, fileUUID+".*"))
+	srcPath, err := findByUUID(fileUUID, srcDir)
 	if err != nil {
-		return "", fmt.Errorf("failed to search file: %w", err)
+		return "", err
 	}
-	if len(files) == 0 {
-		return "", fmt.Errorf("file not found for uuid: %s", fileUUID)
-	}
-
-	srcPath := files[0]
 	ext := filepath.Ext(srcPath)
 	destPath := filepath.Join(destDir, fileUUID+ext)
 
