@@ -12,6 +12,7 @@ import LocationCard from './LocationCard.vue'
 import ShiftCarousel from './ShiftCarousel.vue'
 import CameraModal from './CameraModal.vue'
 import QRScanner from './QRScanner.vue'
+import swal from '@/plugins/swal'
 
 const attendanceStore = useAttendanceStore()
 
@@ -24,6 +25,7 @@ const mode = ref<'geotagging' | 'qrcode'>('geotagging')
 
 const currentTime = ref(new Date())
 let timeInterval: ReturnType<typeof setInterval> | null = null
+let statusInterval: ReturnType<typeof setInterval> | null = null
 
 const formattedDate = computed(() => {
   return currentTime.value.toLocaleDateString('id-ID', {
@@ -177,8 +179,21 @@ async function handleGetLocation() {
   }
 }
 
+function refreshStatus() {
+  if (document.hidden || processingAction.value || showCameraModal.value) return
+  if (qrScannerRef.value?.scanning) return
+  attendanceStore.fetchTodayStatus(true)
+}
+
 async function handleCameraSubmit(file: File) {
-  if (!attendanceStore.userLocation) return
+  if (!attendanceStore.userLocation) {
+    swal.error(
+      'Gagal',
+      attendanceStore.geolocationError ||
+        'Lokasi belum didapat. Izinkan akses lokasi lalu coba lagi.',
+    )
+    return
+  }
 
   processingAction.value = true
   try {
@@ -194,15 +209,28 @@ async function handleCameraSubmit(file: File) {
 }
 
 async function handleQRScan(codeValue: string) {
-  const action = attendanceStore.currentAction?.action
-  if (!action || action === 'done') return
+  if (processingAction.value) {
+    swal.info('Mohon Tunggu', 'Absensi sebelumnya masih diproses.')
+    return
+  }
 
   processingAction.value = true
   try {
+    // polling pauses while the scanner is open, so "waiting" may be out of date
+    const known = attendanceStore.currentAction?.action
+    if (!known || known === 'waiting') await attendanceStore.fetchTodayStatus()
+
+    const action = attendanceStore.currentAction?.action
     if (action === 'checkin') {
       await attendanceStore.qrCheckIn(codeValue)
     } else if (action === 'checkout') {
       await attendanceStore.qrCheckOut(codeValue)
+    } else if (action === 'done') {
+      swal.info('Selesai', 'Absensi hari ini sudah selesai.')
+    } else if (action === 'waiting') {
+      swal.info('Belum Waktunya', 'Belum ada shift yang bisa check-in saat ini.')
+    } else {
+      swal.error('Gagal', 'Status absensi belum termuat. Coba lagi.')
     }
   } finally {
     processingAction.value = false
@@ -215,6 +243,8 @@ onMounted(async () => {
   timeInterval = setInterval(() => {
     currentTime.value = new Date()
   }, 1000)
+  statusInterval = setInterval(refreshStatus, 60_000)
+  document.addEventListener('visibilitychange', refreshStatus)
 
   mapRef.value?.initMap()
   await attendanceStore.fetchTodayStatus()
@@ -223,6 +253,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (timeInterval) clearInterval(timeInterval)
+  if (statusInterval) clearInterval(statusInterval)
+  document.removeEventListener('visibilitychange', refreshStatus)
   attendanceStore.resetState()
 })
 
@@ -379,7 +411,7 @@ watch(mode, (newMode) => {
 
       <!-- Right Sidebar -->
       <div class="flex flex-col gap-3">
-        <!-- Action Button (QR mode - no GPS validation) -->
+        <!-- Action Button (QR mode - no GPS validation, opens the scanner) -->
         <ActionSection
           :button-text="buttonText"
           :button-color-class="buttonColorClass"
@@ -388,14 +420,15 @@ watch(mode, (newMode) => {
             isAllDone ||
             !attendanceStore.currentAction?.action ||
             attendanceStore.currentAction?.action === 'done' ||
-            attendanceStore.currentAction?.action === 'waiting'
+            attendanceStore.currentAction?.action === 'waiting' ||
+            !!qrScannerRef?.scanning
           "
           :processing-action="processingAction"
           :button-shift-info="buttonShiftInfo"
           :is-all-done="isAllDone"
           :is-inside-radius="true"
           :user-location="null"
-          @click="showCameraModal = true"
+          @click="qrScannerRef?.startScanner()"
         />
 
         <!-- Status Card -->

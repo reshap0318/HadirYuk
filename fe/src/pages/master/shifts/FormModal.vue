@@ -115,8 +115,9 @@ defineExpose({ show, close })
           @update:model-value="shiftStore.form.flexi_minutes = Number($event)"
         />
         <p class="-mt-3 text-xs text-gray-500">
-          Toleransi keterlambatan. Check-in diperbolehkan mulai dari (waktu mulai - flexi). Status
-          "late" jika check-in melewati (waktu mulai + flexi).
+          Flexi hanya membuka check-in dan check-out lebih awal, mulai dari (waktu mulai - flexi)
+          untuk check-in. Flexi bukan toleransi keterlambatan: check-in setelah waktu mulai
+          berstatus "late".
         </p>
 
         <div>

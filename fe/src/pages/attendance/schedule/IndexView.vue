@@ -12,8 +12,6 @@ const loading = computed(() => dashboardStore.loading.schedule)
 const currentMonth = ref(new Date().getMonth())
 const currentYear = ref(new Date().getFullYear())
 const selectedDate = ref<string | null>(null)
-const currentPage = ref(1)
-const pageSize = 50
 
 const monthNames = [
   'Januari',
@@ -42,8 +40,7 @@ function loadMonth() {
   const dateFrom = formatDate(firstDay)
   const dateTo = formatDate(lastDay)
   selectedDate.value = null
-  currentPage.value = 1
-  dashboardStore.fetchSchedule(dateFrom, dateTo, currentPage.value, pageSize)
+  dashboardStore.fetchSchedule(dateFrom, dateTo)
 }
 
 function prevMonth() {

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { UiModal, UiButton, FormInput } from '@/components/utils'
+import FormError from '@/components/utils/FormError.vue'
+import { useFormError } from '@/composables/useFormError'
 import { ref, computed } from 'vue'
 import { useAttendanceStore } from '@/stores/attendance'
 import type { IAttendanceHistoryItem } from '@/stores/attendance'
@@ -7,6 +9,7 @@ import useVuelidate from '@vuelidate/core'
 import { required, minLength } from '@vuelidate/validators'
 
 const attendanceStore = useAttendanceStore()
+const formError = useFormError()
 const emit = defineEmits<{
   success: []
 }>()
@@ -45,12 +48,9 @@ function toRFC3339(datetimeLocal: string): string {
 
 function show(item: IAttendanceHistoryItem) {
   selectedItem.value = item
-  if (item.time_in) {
-    form.value.time_in = toLocalDatetime(item.time_in)
-  }
-  if (item.time_out) {
-    form.value.time_out = toLocalDatetime(item.time_out)
-  }
+  form.value.time_in = item.time_in ? toLocalDatetime(item.time_in) : ''
+  form.value.time_out = item.time_out ? toLocalDatetime(item.time_out) : ''
+  formError.clear()
   form.value.correction_reason = ''
   v$.value.$reset()
   modalVisible.value = true
@@ -61,6 +61,7 @@ async function handleSubmit() {
   if (v$.value.$invalid) return
 
   if (!selectedItem.value) return
+  formError.clear()
 
   const success = await attendanceStore.correctAttendance(selectedItem.value.id, {
     time_in: toRFC3339(form.value.time_in),
@@ -98,15 +99,17 @@ defineExpose({ show })
 
       <FormInput
         v-model="form.time_in"
+        name="time_in"
         label="Check-in Time"
         type="datetime-local"
-        :error="v$.time_in.$errors[0]?.$message"
+        :validation="v$.time_in"
       />
       <FormInput
         v-model="form.time_out"
+        name="time_out"
         label="Check-out Time"
         type="datetime-local"
-        :error="v$.time_out.$errors[0]?.$message"
+        :validation="v$.time_out"
       />
 
       <div>
@@ -120,6 +123,7 @@ defineExpose({ show })
         <p v-if="v$.correction_reason.$errors.length > 0" class="text-xs text-red-500 mt-1">
           {{ v$.correction_reason.$errors[0]?.$message }}
         </p>
+        <FormError name="correction_reason" />
       </div>
 
       <div class="flex justify-end gap-2 pt-4">
