@@ -45,11 +45,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -tags timetzdata \
     -o /opt/dummy ./cmd/dummy
 
-# Migration CLI (up/down/seed/dummy/refresh). Built into the image for manual
-# use (`docker exec <container> /migration up`), but deliberately NOT called
-# from entrypoint.sh — its "up" command unconditionally drops the
-# attendances table on every run (see cmd/migration/main.go), so auto-running
-# it on every container start would wipe attendance data on every restart.
+# Migration CLI (up/up --seed/down/dummy/refresh). Run manually; it is not called
+# from entrypoint.sh, so a restart never changes the schema.
 RUN CGO_ENABLED=0 GOOS=linux go build \
     -ldflags="-s -w" \
     -tags timetzdata \

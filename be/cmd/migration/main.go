@@ -41,14 +41,20 @@ func main() {
 	}
 
 	command := os.Args[1]
+	seed := command == "up" && len(os.Args) == 3 && os.Args[2] == "--seed"
+	if len(os.Args) > 2 && !seed {
+		printUsage()
+		os.Exit(1)
+	}
 
 	switch command {
 	case "up":
 		runMigration(db, "up")
+		if seed {
+			runSeed(db)
+		}
 	case "down":
 		runMigration(db, "down")
-	case "seed":
-		runSeed(db)
 	case "dummy":
 		runDummySeed(db)
 	case "refresh":
@@ -65,16 +71,16 @@ func printUsage() {
 	fmt.Println("Usage: go run cmd/migration/main.go <command>")
 	fmt.Println()
 	fmt.Println("Commands:")
-	fmt.Println("  up       Apply all migrations (create/update tables)")
-	fmt.Println("  down     Drop all migrated tables")
-	fmt.Println("  seed     Insert default data")
-	fmt.Println("  dummy    Insert dummy portfolio/demo data (employees, shifts, attendance history)")
-	fmt.Println("  refresh  Drop all tables, recreate, and seed data")
+	fmt.Println("  up         Create/update tables, existing data is kept")
+	fmt.Println("  up --seed  Same as up, then insert default data (first install)")
+	fmt.Println("  down       Drop all migrated tables")
+	fmt.Println("  dummy      Insert dummy portfolio/demo data (employees, shifts, attendance history)")
+	fmt.Println("  refresh    Drop all tables, recreate, and seed data")
 	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  go run cmd/migration/main.go up")
 	fmt.Println("  go run cmd/migration/main.go down")
-	fmt.Println("  go run cmd/migration/main.go seed")
+	fmt.Println("  go run cmd/migration/main.go up --seed")
 	fmt.Println("  go run cmd/migration/main.go dummy")
 	fmt.Println("  go run cmd/migration/main.go refresh")
 }
@@ -83,14 +89,6 @@ func runMigration(db *gorm.DB, command string) {
 	switch command {
 	case "up":
 		fmt.Println("Running migrations...")
-
-		// Handle attendance table schema change (drop & recreate for clean FK)
-		if db.Migrator().HasTable(&models.Attendance{}) {
-			fmt.Println("Dropping attendances table for schema update...")
-			if err := db.Migrator().DropTable(&models.Attendance{}); err != nil {
-				log.Printf("Warning: Failed to drop attendances table: %v", err)
-			}
-		}
 
 		// AutoMigrate all models
 		err := db.AutoMigrate(
