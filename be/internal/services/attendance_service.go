@@ -244,7 +244,7 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 
 	// Validate photo UUID - check file exists in tmp
 	s.Logger.LogStep("AttendanceCheckIn", "Validating photo evidence UUID: %s", req.Image)
-	fileMeta, err := helpers.GetFileMetadata(req.Image, "storage/tmp")
+	fileMeta, err := helpers.GetFileMetadata(req.Image, "storage/public/tmp")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckIn", "Photo validation failed: %v", err)
 		return nil, &helpers.CustomError{Message: "Foto bukti tidak valid atau tidak ditemukan"}
@@ -338,7 +338,7 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 	}
 
 	// Move photo from tmp to attendance-evidence
-	fotoPath, err := helpers.MoveFile(req.Image, "storage/tmp", "storage/attendance-evidence")
+	fotoPath, err := helpers.MoveFile(req.Image, "storage/public/tmp", "storage/public/attendance-evidence")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckIn", "Failed to move photo evidence: %v", err)
 		return nil, &helpers.CustomError{Message: "Gagal menyimpan foto bukti"}
@@ -384,7 +384,7 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 	})
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckIn", "Failed to create attendance: %v", err)
-		if _, rollbackErr := helpers.MoveFile(req.Image, "storage/attendance-evidence", "storage/tmp"); rollbackErr != nil {
+		if _, rollbackErr := helpers.MoveFile(req.Image, "storage/public/attendance-evidence", "storage/public/tmp"); rollbackErr != nil {
 			s.Logger.LogEndWithError("AttendanceCheckIn", "Failed to rollback photo move: %v", rollbackErr)
 		}
 		return nil, err
@@ -645,7 +645,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 
 	// Validate photo UUID - check file exists in tmp
 	s.Logger.LogStep("AttendanceCheckOut", "Validating photo evidence UUID: %s", req.Image)
-	fileMeta, err := helpers.GetFileMetadata(req.Image, "storage/tmp")
+	fileMeta, err := helpers.GetFileMetadata(req.Image, "storage/public/tmp")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckOut", "Photo validation failed: %v", err)
 		return nil, &helpers.CustomError{Message: "Foto bukti tidak valid atau tidak ditemukan"}
@@ -728,7 +728,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 	}
 
 	// Move photo from tmp to attendance-evidence
-	fotoPath, err := helpers.MoveFile(req.Image, "storage/tmp", "storage/attendance-evidence")
+	fotoPath, err := helpers.MoveFile(req.Image, "storage/public/tmp", "storage/public/attendance-evidence")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckOut", "Failed to move photo evidence: %v", err)
 		return nil, &helpers.CustomError{Message: "Gagal menyimpan foto bukti"}
@@ -784,7 +784,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 	})
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckOut", "Failed to update attendance: %v", err)
-		if _, rollbackErr := helpers.MoveFile(req.Image, "storage/attendance-evidence", "storage/tmp"); rollbackErr != nil {
+		if _, rollbackErr := helpers.MoveFile(req.Image, "storage/public/attendance-evidence", "storage/public/tmp"); rollbackErr != nil {
 			s.Logger.LogEndWithError("AttendanceCheckOut", "Failed to rollback photo move: %v", rollbackErr)
 		}
 		return nil, err

@@ -42,7 +42,7 @@ func (s *Services) ProfileUpdate(ctx context.Context, userID uint, req dtos.Prof
 	}
 
 	if req.Avatar != "" {
-		avatarPath, err := helpers.MoveFile(req.Avatar, "storage/tmp", "storage/avatars")
+		avatarPath, err := helpers.MoveFile(req.Avatar, "storage/public/tmp", "storage/public/avatars")
 		if err != nil {
 			s.Logger.LogStep("ProfileUpdate", "Failed to move avatar: %v", err)
 		} else {

@@ -1,9 +1,9 @@
 #!/bin/sh
 set -e
 
-PRIVATE_KEY="${JWT_PRIVATE_KEY_PATH:-storage/keys/private.pem}"
-PUBLIC_KEY="${JWT_PUBLIC_KEY_PATH:-storage/keys/public.pem}"
-PASSPHRASE="${JWT_PASSPHRASE_PATH:-storage/keys/passphrase}"
+PRIVATE_KEY="${JWT_PRIVATE_KEY_PATH:-storage/private/keys/private.pem}"
+PUBLIC_KEY="${JWT_PUBLIC_KEY_PATH:-storage/private/keys/public.pem}"
+PASSPHRASE="${JWT_PASSPHRASE_PATH:-storage/private/keys/passphrase}"
 
 if [ ! -f "$PRIVATE_KEY" ] || [ ! -f "$PUBLIC_KEY" ] || [ ! -f "$PASSPHRASE" ]; then
     echo "JWT keys not found, generating..."

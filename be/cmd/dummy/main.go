@@ -1,7 +1,7 @@
 // dummy generates a randomized attendance record for TODAY for the
 // portfolio demo employees (see cmd/migration/seeders/dummy_data.sql — the
 // email list below must stay in sync with it). Meant to be run once a day by
-// a scheduler (see storage/logs/dummy.log for output), so the demo
+// a scheduler (see storage/private/logs/dummy.log for output), so the demo
 // dashboard always has fresh "today" data without anyone touching the DB by
 // hand.
 //
@@ -55,7 +55,7 @@ func main() {
 		log.Fatalf("Invalid timezone %q: %v", tz, err)
 	}
 
-	logger, err := helpers.NewLoggerWithSuffix("storage/logs", "dummy")
+	logger, err := helpers.NewLoggerWithSuffix("storage/private/logs", "dummy")
 	if err != nil {
 		log.Fatalf("[dummy] failed to initialize logger: %v", err)
 	}

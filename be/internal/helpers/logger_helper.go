@@ -47,7 +47,7 @@ func NewLogger(logDir string) (*Logger, error) {
 
 // NewLoggerWithSuffix creates a logger for one-shot CLI commands (e.g. cron jobs
 // like markabsent/cleartmp). Log files are named <date>-<suffix>.log — e.g.
-// storage/logs/2026-07-16-markabsent.log. No background rotation/cleanup
+// storage/private/logs/2026-07-16-markabsent.log. No background rotation/cleanup
 // goroutines are started since the process exits after a single run.
 func NewLoggerWithSuffix(logDir, suffix string) (*Logger, error) {
 	if err := os.MkdirAll(logDir, 0755); err != nil {

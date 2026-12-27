@@ -54,7 +54,7 @@ func Base64ToTempFile(base64Data string) (string, error) {
 		return "", fmt.Errorf("image format %s is not allowed, use JPG/PNG/WebP", ext)
 	}
 
-	tmpDir := "storage/tmp"
+	tmpDir := "storage/public/tmp"
 	if err := os.MkdirAll(tmpDir, os.ModePerm); err != nil {
 		return "", fmt.Errorf("failed to create temp directory: %w", err)
 	}

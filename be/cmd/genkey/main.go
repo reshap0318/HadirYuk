@@ -18,9 +18,9 @@ func main() {
 	force := flag.Bool("f", false, "Force overwrite existing keys without confirmation")
 	flag.Parse()
 
-	privateKeyPath := helpers.GetEnv("JWT_PRIVATE_KEY_PATH", "storage/keys/private.pem")
-	publicKeyPath := helpers.GetEnv("JWT_PUBLIC_KEY_PATH", "storage/keys/public.pem")
-	passphraseFile := helpers.GetEnv("JWT_PASSPHRASE_PATH", "storage/keys/passphrase")
+	privateKeyPath := helpers.GetEnv("JWT_PRIVATE_KEY_PATH", "storage/private/keys/private.pem")
+	publicKeyPath := helpers.GetEnv("JWT_PUBLIC_KEY_PATH", "storage/private/keys/public.pem")
+	passphraseFile := helpers.GetEnv("JWT_PASSPHRASE_PATH", "storage/private/keys/passphrase")
 
 	if _, err := os.Stat(privateKeyPath); err == nil && !*force {
 		fmt.Println("⚠️  WARNING: Existing keys found!")
@@ -47,8 +47,8 @@ func main() {
 		log.Fatalf("Error generating passphrase: %v", err)
 	}
 
-	if err := os.MkdirAll("storage/keys", 0700); err != nil {
-		log.Fatalf("Error creating storage/keys directory: %v", err)
+	if err := os.MkdirAll("storage/private/keys", 0700); err != nil {
+		log.Fatalf("Error creating storage/private/keys directory: %v", err)
 	}
 
 	if err := saveEncryptedPrivateKey(privateKeyPath, privateKey, passphrase); err != nil {

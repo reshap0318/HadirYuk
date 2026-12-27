@@ -2,9 +2,9 @@
 #  HadirYuk — Production Compose
 #  Semua env variable dari file .env (root)
 #  Usage: docker compose up -d
-#  mkdir -p be/storage   (host dir bind-mounted into the container —
-#  survives `docker compose down` and image rebuilds; back it up like
-#  any other server directory)
+#  Install pertama: build, run --rm backend /migration up, lalu /migration seed.
+#  JANGAN jalankan "/migration up" saat update: tabel attendances dihapus.
+#  Volume hadiryuk-storage: public/ (foto, terbuka lewat web), private/ (kunci JWT dan log).
 # ═══════════════════════════════════════════════════════════════
 
 services:
@@ -18,25 +18,22 @@ services:
     env_file:
       - .env
     volumes:
-      - ./be/storage:/app/storage
+      - hadiryuk-storage:/app/storage
     networks:
       - hadiryuk-net
       - mysql-network
       - redis-network
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 5s
+      interval: 120s
+      timeout: 15s
       retries: 3
       start_period: 15s
-    # deploy:
-    #   resources:
-    #     limits:
-    #       cpus: "2"
-    #       memory: 1G
-    #     reservations:
-    #       cpus: "1"
-    #       memory: 512M
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
     logging:
       driver: json-file
       options:
@@ -53,26 +50,21 @@ services:
     depends_on:
       backend:
         condition: service_started
-    env_file:
-      - .env
     ports:
-      - "9010:80"
+      - "127.0.0.1:9010:80"
     networks:
       - hadiryuk-net
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:80"]
-      interval: 30s
-      timeout: 5s
+      interval: 120s
+      timeout: 15s
       retries: 3
-      start_period: 10s
+      start_period: 15s
     deploy:
       resources:
         limits:
-          cpus: "0.5"
-          memory: 256M
-        reservations:
           cpus: "0.25"
-          memory: 128M
+          memory: 64M
     logging:
       driver: json-file
       options:
@@ -84,6 +76,12 @@ networks:
     driver: bridge
     name: hadiryuk-net
   mysql-network:
+    name: mysql-network
     external: true
   redis-network:
+    name: redis-network
     external: true
+
+volumes:
+  hadiryuk-storage:
+    name: hadiryuk-storage

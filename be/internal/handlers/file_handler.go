@@ -38,7 +38,7 @@ func (h *Handlers) FileUpload(c *gin.Context) {
 	}
 
 	fileUUID := uuid.New().String()
-	uploadDir := "storage/tmp"
+	uploadDir := "storage/public/tmp"
 
 	// Pass only the UUID as CustomName — SaveUploadedFileWithOpts appends the original extension.
 	filePath, err := helpers.SaveUploadedFileWithOpts(c, "file", uploadDir, &helpers.SaveFileOptions{

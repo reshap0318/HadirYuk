@@ -34,7 +34,7 @@ func (s *Services) UserCreate(ctx context.Context, req dtos.UserCreateRequest) (
 
 	avatarPath := ""
 	if req.Avatar != "" {
-		avatarPath, err = helpers.MoveFile(req.Avatar, "storage/tmp", "storage/avatars")
+		avatarPath, err = helpers.MoveFile(req.Avatar, "storage/public/tmp", "storage/public/avatars")
 		if err != nil {
 			s.Logger.LogStep("UserCreate", "Failed to move avatar: %v", err)
 			avatarPath = ""
@@ -206,7 +206,7 @@ func (s *Services) UserUpdate(ctx context.Context, id uint, req dtos.UserUpdateR
 	}
 
 	if req.Avatar != "" {
-		avatarPath, err := helpers.MoveFile(req.Avatar, "storage/tmp", "storage/avatars")
+		avatarPath, err := helpers.MoveFile(req.Avatar, "storage/public/tmp", "storage/public/avatars")
 		if err != nil {
 			s.Logger.LogStep("UserUpdate", "Failed to move avatar: %v", err)
 		} else {
