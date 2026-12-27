@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -210,6 +211,14 @@ func (s *Services) ShiftDelete(ctx context.Context, id uint) error {
 		shift, err := s.repo.Shift.FindByID(nil, id)
 		if err != nil {
 			return err
+		}
+
+		inUse, err := s.repo.UserShiftAssignment.IsShiftInUse(tx, id)
+		if err != nil {
+			return err
+		}
+		if inUse {
+			return &helpers.CustomError{Status: http.StatusUnprocessableEntity, Message: "Shift masih dipakai penugasan yang berjalan atau akan datang. Akhiri atau hapus penugasannya dulu."}
 		}
 
 		_, err = s.repo.Shift.Delete(tx, id)

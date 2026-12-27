@@ -397,9 +397,9 @@ erDiagram
 
 > **Photo Validation:** Backend validates the `image` UUID by checking file existence in `storage/tmp`, verifying file extension (`.jpg`, `.jpeg`, `.png`, `.webp`), and ensuring file size ≤ 5MB. On success, the file is moved from `storage/tmp` to `storage/attendance-evidence`.
 
-> **Check-in Window Logic:** User can check-in within `[shiftStart - 15min, shiftEnd]`. Status is `present` if check-in is within `[shiftStart - 15min, shiftStart + 15min]`, otherwise `late`. Check-in outside this window is rejected.
+> **Check-in Window Logic:** User can check-in within `[shiftStart - flexi_minutes, shiftEnd]`. Status is `present` if check-in is not after `shiftStart`, otherwise `late`; `flexi_minutes` does not excuse lateness. Check-in outside this window is rejected.
 
-> **Check-out Window Logic:** User can check-out from `shiftEnd - 15min` onwards. Check-out before `shiftEnd - 15min` is rejected. Check-out after `shiftEnd + 15min` triggers `overtime_minutes` calculation (from `shiftEnd + 15min`).
+> **Check-out Window Logic:** User can check-out from `shiftEnd - flexi_minutes` onwards. Check-out before that is rejected. Check-out before `shiftEnd` is `early_leave`; after `shiftEnd`, `overtime_minutes` is counted from `shiftEnd`.
 
 > **Auto-Detect Shift:** Backend uses `findApplicableShift()` to determine which shift the user should check-in/out based on the current time. No `shift_id` is required from the frontend.
 
@@ -414,7 +414,7 @@ erDiagram
 | `/api/shifts/:id` | GET | ✅ | baseline | - | `{ "code": 200, "message": "...", "data": { "id": 1, ... } }` |
 | `/api/shifts/:id` | PUT | ✅ | `shift.update` | `{ "name": "string", "start_time": "08:00", "end_time": "17:00", "break_duration": 60, "flexi_minutes": 15 }` | `{ "code": 200, "message": "...", "data": { "id": 1, ... } }` |
 | `/api/shifts/:id` | DELETE | ✅ | `shift.delete` | - | `{ "code": 200, "message": "Shift deleted successfully" }` |
-| `/api/shifts/assignments` | POST | ✅ | `shift-assign.create` | `{ "users": [1,2,3], "shift": 1, "start_date": "...", "end_date": "..." }` | `{ "code": 200, "message": "Shift assigned successfully" }` |
+| `/api/shifts/assignments` | POST | ✅ | `shift-assign.create` | `{ "users": [1,2,3], "shift": 1, "start_date": "...", "end_date": "..." }` | 201: `{ "code": 201, "message": "...", "data": { "assigned": [{ "id": 1, "user_id": 1, ... }], "skipped": [{ "user_id": 2, "name": "...", "reason": "..." }] } }`; 422 if nothing was assigned |
 | `/api/shifts/assignments/:id` | PUT | ✅ | `shift-assign.update` | `{ "users": [1,2,3], "shift": 1, "start_date": "...", "end_date": "..." }` | `{ "code": 200, "message": "Shift assignment updated successfully" }` |
 | `/api/shifts/assignments/:id` | DELETE | ✅ | `shift-assign.delete` | - | `{ "code": 200, "message": "Shift assignment deleted successfully" }` |
 

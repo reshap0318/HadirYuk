@@ -425,7 +425,7 @@ last_modified: 2026-06-15
 - **Priority:** P0
 - **Estimated Effort:** 3h
 - **Status:** [x]
-- **Note:** Implemented with window validation (block before shiftEnd-15min), overtime calculation (after shiftEnd+15min), auto-detect active session, photo validation
+- **Note:** Implemented with window validation (block before shiftEnd-flexi_minutes), overtime calculation (after shiftEnd), auto-detect active session, photo validation
 - **FSD Ref:**
   - §2.2.3 Functional Requirements — Check-out (Geotagging + Photo Evidence)
 - **TDD Ref:**
@@ -534,7 +534,7 @@ last_modified: 2026-06-15
 - **Priority:** P0
 - **Estimated Effort:** 1h
 - **Status:** [x]
-- **Note:** `AttendanceQRCheckOut()` — validates QR code, checks active session, window validation (block before shiftEnd-15min), overtime calculation, updates attendance without photo/GPS
+- **Note:** `AttendanceQRCheckOut()` — validates QR code, checks active session, window validation (block before shiftEnd-flexi_minutes), overtime calculation, updates attendance without photo/GPS
 - **FSD Ref:**
   - §2.2.4 Functional Requirements — Check-out (QR Code)
 - **TDD Ref:**
@@ -590,7 +590,7 @@ last_modified: 2026-06-15
 - **Priority:** P0
 - **Estimated Effort:** 6h
 - **Status:** [x]
-- **Note:** Implements `findApplicableShift()` for auto-detecting shift based on current time window. Check-in window: `[shiftStart - 15min, shiftEnd]`. Check-out window: `[shiftEnd - 15min, ∞)`. Status logic: `present` if within `[shiftStart - 15min, shiftStart + 15min]`, else `late`. Overtime calculation: minutes after `shiftEnd + 15min`. Cross-day support: active session check across ALL dates.
+- **Note:** Implements `findApplicableShift()` for auto-detecting shift based on current time window. Check-in window: `[shiftStart - flexi_minutes, shiftEnd]`. Check-out window: `[shiftEnd - flexi_minutes, ∞)`. Status logic: `present` if not after `shiftStart`, else `late` (flexi does not excuse lateness). Overtime calculation: minutes after `shiftEnd`. Cross-day support: active session check across ALL dates.
 - **FSD Ref:**
   - §2.2.1 Functional Requirements — Check-in (Geotagging + Photo Evidence)
   - §2.2.3 Functional Requirements — Check-out (Geotagging + Photo Evidence)
@@ -1057,7 +1057,7 @@ last_modified: 2026-06-15
 | T-028   | Foto terlalu besar (>5MB)     | Error "Ukuran foto terlalu besar"              | [ ]    |
 | T-030   | Check-out setelah check-in    | Record updated dengan duration                 | [ ]    |
 | T-030   | Check-out sebelum window      | Error "Belum waktunya check-out"               | [ ]    |
-| T-030   | Check-out lembur (> shiftEnd + 15min) | overtime_minutes terhitung              | [ ]    |
+| T-030   | Check-out lembur (> shiftEnd) | overtime_minutes terhitung              | [ ]    |
 | T-030   | Check-out tanpa check-in      | Error "Belum melakukan check-in"               | [ ]    |
 | T-046   | 2 shift berurutan (06-12 + 18-24) | Check-in/out keduanya berhasil          | [ ]    |
 | T-046   | Cross-day (malam 11/06 → pagi 12/06) | Session date tetap 11/06, overtime terhitung | [ ]    |
