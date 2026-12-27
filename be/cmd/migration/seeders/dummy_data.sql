@@ -198,9 +198,7 @@ JOIN (
 ) cal ON cal.uid = u.id
 WHERE cal.bucket <> 9                          -- ~10% absent: skip row entirely
 AND DAYOFWEEK(cal.att_date) NOT IN (1, 7)       -- skip Sunday(1) / Saturday(7)
--- The app's (user_id, date, shift_id) unique index isn't guaranteed to exist
--- (migrations only AutoMigrate the struct, not the model's custom GORMIndexes()),
--- so INSERT IGNORE alone can't be trusted to dedupe on re-run. Guard explicitly.
+-- Skip rows that already exist, so a re-run does not hit the unique index.
 AND NOT EXISTS (
     SELECT 1 FROM attendances ax
     WHERE ax.user_id = u.id AND ax.shift_id = s.id AND ax.date = cal.att_date

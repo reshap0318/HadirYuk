@@ -33,7 +33,7 @@ last_modified: 2026-06-15
 | **Charts** | Chart.js / ECharts | Latest | Dashboard visualizations |
 | **Export Excel** | xlsx (Go backend) | Latest | Excel export |
 | **Export PDF** | gofpdf (Go backend) | Latest | PDF export |
-| **Migration** | GORM AutoMigrate | Latest | Database migration |
+| **Migration** | goose (SQL files) | 3.27 | Database migration |
 
 ## 2. System Architecture
 
@@ -766,10 +766,11 @@ LOG_LEVEL=info
 
 ```
 Migration CLI (cmd/migration/main.go):
-- up: GORM AutoMigrate for all models
-- down: Drop tables in reverse FK order
-- seed: Run seeders (permissions, roles, users, role-permission mapping, user-role mapping)
-- refresh: down + up + seed
+- up: Apply pending goose migrations (cmd/migration/migrations/*.sql)
+- down: Rollback last migration
+- status: Show applied and pending migrations
+- up --seed: up, then run seeders (permissions, roles, users, role-permission mapping, user-role mapping)
+- refresh: Rollback all, then up --seed
 
 Default Seed Data:
 - Permissions: user.*, role.*, permission.* (12 CRUD permissions)

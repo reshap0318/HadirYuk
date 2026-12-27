@@ -45,7 +45,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -tags timetzdata \
     -o /opt/dummy ./cmd/dummy
 
-# Migration CLI (up/up --seed/down/dummy/refresh). Run manually; it is not called
+# Migration CLI (up/up --seed/down/status/dummy/refresh). Run manually; it is not called
 # from entrypoint.sh, so a restart never changes the schema.
 RUN CGO_ENABLED=0 GOOS=linux go build \
     -ldflags="-s -w" \

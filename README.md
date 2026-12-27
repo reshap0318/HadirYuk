@@ -457,7 +457,7 @@ Ada tiga file environment yang dipakai di proyek ini:
 | Variable | Contoh | Keterangan |
 | --- | --- | --- |
 | `TZ` | `Asia/Jakarta` | Timezone aplikasi dan container. |
-| `DB_CONNECTION` | `mysql` | Driver database. Aplikasi menggunakan MySQL secara default. |
+| `DB_CONNECTION` | `mysql` | Driver database. Aplikasi menggunakan MySQL secara default, dan migration hanya mendukung MySQL. |
 | `DB_HOST` | `mysql` | Nama service MySQL di Docker. Untuk backend lokal: `127.0.0.1`. |
 | `DB_PORT` | `3306` | Port MySQL. |
 | `DB_DATABASE` | `hadir_yuk` | Nama database yang dibuat otomatis oleh infra. |
@@ -516,7 +516,7 @@ Ada tiga file environment yang dipakai di proyek ini:
 
 ## Database & Migration
 
-Migration dan seeder ada di `be/cmd/migration`.
+Migration dan seeder ada di `be/cmd/migration`. Migration memakai [goose](https://github.com/pressly/goose): satu file SQL per perubahan di `be/cmd/migration/migrations`.
 
 ### Membuat database
 
@@ -536,6 +536,7 @@ Di dalam container:
 ```bash
 docker exec -it hadiryuk-be /migration up
 docker exec -it hadiryuk-be /migration up --seed
+docker exec -it hadiryuk-be /migration status
 docker exec -it hadiryuk-be /migration dummy
 ```
 
@@ -544,18 +545,24 @@ Di host (dari folder `be`):
 ```bash
 go run ./cmd/migration up
 go run ./cmd/migration up --seed
+go run ./cmd/migration status
 go run ./cmd/migration dummy
 ```
 
 | Perintah | Fungsi |
 | --- | --- |
-| `up` | Membuat tabel dan menambah perubahan schema. Data yang ada tetap disimpan. |
+| `up` | Menjalankan migration yang belum pernah jalan. Data yang ada tetap disimpan. |
 | `up --seed` | `up`, lalu mengisi permission, role, dan akun default. |
-| `down` | Drop semua tabel aplikasi. |
+| `down` | Membatalkan satu migration terakhir. |
+| `status` | Menampilkan migration yang sudah dan belum jalan. |
 | `dummy` | Seed data demo: lokasi, shift, karyawan, assignment, riwayat absensi. |
-| `refresh` | `down` + `up --seed`. Semua data aplikasi hilang. |
+| `refresh` | Membatalkan semua migration, lalu `up --seed`. Semua data aplikasi hilang. |
 
-> **Penting:** `up` memakai GORM AutoMigrate: menambah tabel, kolom, dan index, tetapi tidak menghapus kolom lama. Jangan memakai `--seed` saat update: akun default yang sudah diganti emailnya akan dibuat lagi dengan password bawaan.
+Mengubah struct di `be/internal/models` tidak mengubah database. Untuk perubahan schema, tambahkan file baru `YYYYMMDD00000N_<nama>.sql` berisi bagian `-- +goose Up` dan `-- +goose Down`. Jangan mengubah file yang sudah pernah dijalankan.
+
+Database lama yang dibuat sebelum memakai goose cukup menjalankan `up`: tabel yang sudah ada tidak dibuat ulang.
+
+> **Penting:** Jangan memakai `--seed` saat update: akun default yang sudah diganti emailnya akan dibuat lagi dengan password bawaan.
 
 ### Membuat user MySQL read-only untuk AI Chat
 
