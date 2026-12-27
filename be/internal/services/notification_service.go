@@ -12,6 +12,7 @@ import (
 )
 
 type NotificationCreateParams struct {
+	UserID  uint // recipient; 0 = the caller
 	Type    string
 	Title   string
 	Message string
@@ -19,7 +20,10 @@ type NotificationCreateParams struct {
 }
 
 func (s *Services) NotificationCreate(ctx context.Context, params *NotificationCreateParams) error {
-	userID := helpers.GetCallerID(ctx)
+	userID := params.UserID
+	if userID == 0 {
+		userID = helpers.GetCallerID(ctx)
+	}
 	s.Logger.LogStart("NotificationCreate", "Creating notification for user %d: %s", userID, params.Title)
 
 	var dataJSON string
