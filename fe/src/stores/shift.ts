@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed } from 'vue'
 import { required, minLength, helpers } from '@vuelidate/validators'
 import { useCrud } from '@/composables'
+import { get, type IApiResponse } from '@/plugins/axios'
 
 export interface IShift {
   id: number
@@ -68,5 +69,16 @@ export const useShiftStore = defineStore('shift', () => {
     color_code: { required },
   }))
 
-  return { ...crud, formRules }
+  // without `page` the API returns every shift; fetchAll() only returns one page
+  async function fetchAllShifts(): Promise<IShift[]> {
+    try {
+      const { data } = await get<IApiResponse<IShift[]>>('/shifts')
+      return data.data || []
+    } catch (error: any) {
+      console.error('Failed to fetch all shifts', error)
+      return []
+    }
+  }
+
+  return { ...crud, formRules, fetchAllShifts }
 })

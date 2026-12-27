@@ -92,7 +92,7 @@ async function loadShifts() {
   if (allShifts.value.length > 0) return
   shiftsLoading.value = true
   try {
-    allShifts.value = await shiftStore.fetchAll()
+    allShifts.value = await shiftStore.fetchAllShifts()
   } finally {
     shiftsLoading.value = false
   }

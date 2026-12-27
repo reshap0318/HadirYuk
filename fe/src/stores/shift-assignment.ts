@@ -24,6 +24,11 @@ export interface IShiftAssignmentPayload {
   end_date: string
 }
 
+export interface IBulkAssignResult {
+  assigned: IShiftAssignment[]
+  skipped: { user_id: number; name: string; reason: string }[]
+}
+
 export const useShiftAssignmentStore = defineStore('shiftAssignment', () => {
   const crud = useCrud<IShiftAssignment, IShiftAssignmentPayload>({
     endpoint: '/shifts/assignments',
@@ -117,9 +122,30 @@ export const useShiftAssignmentStore = defineStore('shiftAssignment', () => {
         start_date: crud.form.start_date,
         end_date: crud.form.end_date,
       }
-      await post('/shifts/assignments', payload)
-      swal.success('Berhasil', 'Penugasan shift berhasil dibuat.')
+      const { data } = await post<IApiResponse<IBulkAssignResult>>('/shifts/assignments', payload)
+      const { assigned, skipped } = data.data
+      if (skipped.length === 0) {
+        swal.success(
+          'Berhasil',
+          `Penugasan shift berhasil dibuat untuk ${assigned.length} karyawan.`,
+        )
+      } else {
+        const details = skipped
+          .map((s) => `${s.name || `ID ${s.user_id}`} (${s.reason})`)
+          .join('; ')
+        swal.info(
+          'Sebagian Dilewati',
+          `${assigned.length} karyawan ditugaskan, ${skipped.length} dilewati: ${details}`,
+        )
+      }
       await fetchAllWithSearch()
+    } catch (error: any) {
+      // 422 is silent in the axios interceptor; field errors are shown by the form
+      const response = error?.response
+      if (response?.status === 422 && !response.data?.errors) {
+        swal.error('Gagal', response.data?.message || 'Gagal membuat penugasan shift.')
+      }
+      throw error
     } finally {
       crud.loading.value.Form = false
     }

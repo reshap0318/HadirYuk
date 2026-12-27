@@ -269,9 +269,27 @@ export const useAttendanceStore = defineStore('attendance', () => {
   /**
    * MS-23: Fetch today's attendance status — enriched response with sessions, currentAction, todaysShifts
    */
-  async function fetchTodayStatus(): Promise<void> {
+  // Only the newest request may write state: a slow poll must not overwrite the refetch after an action.
+  let todayRequest = 0
+
+  async function fetchTodayStatus(silent = false): Promise<void> {
+    const request = ++todayRequest
     try {
-      const { data } = await get<IApiResponse<ITodayStatusResponse>>('/attendance/today')
+      const { data } = await get<IApiResponse<ITodayStatusResponse>>(
+        '/attendance/today',
+        // background polls stay quiet, but 401 must still send the user to login
+        silent
+          ? {
+              hideErrorNetwork: true,
+              hideError429: true,
+              hideError500: true,
+              hideError502: true,
+              hideError503: true,
+              hideError504: true,
+            }
+          : undefined,
+      )
+      if (request !== todayRequest) return
 
       const response = data.data
 
@@ -547,6 +565,7 @@ export const useAttendanceStore = defineStore('attendance', () => {
    * Reset state
    */
   function resetState() {
+    todayRequest++
     sessions.value = []
     currentAction.value = null
     todaysShifts.value = []
@@ -664,8 +683,11 @@ export const useAttendanceStore = defineStore('attendance', () => {
       swal.success('Berhasil', 'Absensi berhasil dikoreksi.')
       return true
     } catch (error: any) {
-      const message = error?.response?.data?.message || 'Gagal mengoreksi absensi.'
-      swal.error('Gagal', message)
+      // field errors (422) are shown under their inputs by the form
+      if (!error?.response?.data?.errors) {
+        const message = error?.response?.data?.message || 'Gagal mengoreksi absensi.'
+        swal.error('Gagal', message)
+      }
       return false
     } finally {
       loading.value.Form = false
