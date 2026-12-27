@@ -399,7 +399,7 @@ erDiagram
 
 > **Check-in Window Logic:** User can check-in within `[shiftStart - flexi_minutes, shiftEnd]`. Status is `present` if check-in is not after `shiftStart`, otherwise `late`; `flexi_minutes` does not excuse lateness. Check-in outside this window is rejected.
 
-> **Check-out Window Logic:** User can check-out from `shiftEnd - flexi_minutes` onwards. Check-out before that is rejected. Check-out before `shiftEnd` is `early_leave`; after `shiftEnd`, `overtime_minutes` is counted from `shiftEnd`.
+> **Check-out Window Logic:** User can check-out from `shiftEnd - flexi_minutes` onwards. Check-out before that is rejected. Check-out before `shiftEnd` is `early_leave`; after `shiftEnd`, `overtime_minutes` is counted from `shiftEnd`. More than 24 hours after `shiftEnd` it counts as forgotten: duration up to `shiftEnd`, no overtime.
 
 > **Auto-Detect Shift:** Backend uses `findApplicableShift()` to determine which shift the user should check-in/out based on the current time. No `shift_id` is required from the frontend.
 

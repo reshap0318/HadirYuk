@@ -48,7 +48,8 @@ func (r *UserShiftAssignmentRepository) FindAllActiveForUserDate(tx *gorm.DB, us
 	query := db.Model(&models.UserShiftAssignment{}).
 		Where("user_id = ? AND is_active = ?", userID, true).
 		Where("start_date <= ?", dateStr).
-		Where("end_date IS NULL OR end_date >= ?", dateStr)
+		Where("end_date IS NULL OR end_date >= ?", dateStr).
+		Where("shift_id IN (?)", db.Model(&models.Shift{}).Select("id"))
 
 	for _, preload := range preloads {
 		query = query.Preload(preload)
