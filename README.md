@@ -130,7 +130,7 @@ Aplikasi juga memiliki dashboard berbeda untuk Karyawan, HR Admin, dan Super Adm
    └─────────────┘   └─────────────┘
           │
    ┌──────▼──────────────────────────┐
-   │ Local storage — be/storage/     │
+   │ Volume hadiryuk-storage         │
    │ avatar, evidence, foto, log, key│
    └─────────────────────────────────┘
 ```
@@ -169,7 +169,7 @@ Dependency injection ada di `be/internal/di/container.go`.
 │   │   ├── repositories/            # Akses database
 │   │   ├── routes/                  # Definisi route
 │   │   └── services/                # Business logic
-│   ├── storage/                     # Runtime file (bind mount)
+│   ├── storage/                     # Runtime file: public/ dan private/ (Docker: volume)
 │   │   ├── attendance-evidence/     # Foto bukti absensi
 │   │   ├── avatars/                 # Foto profil
 │   │   ├── face-photos/             # Foto wajah (opsional)
@@ -291,13 +291,9 @@ DB_DATABASE=hadir_yuk
 
 `DB_PASSWORD` dan `REDIS_PASSWORD` wajib diisi. Infra akan menolak start jika kosong.
 
-### 3. Siapkan folder storage
+### 3. Folder storage
 
-```bash
-mkdir -p be/storage
-```
-
-Folder ini di-bind mount ke container backend dan menyimpan foto, bukti absensi, log, serta key JWT.
+Tidak perlu disiapkan: Docker membuat volume `hadiryuk-storage`. Isinya `public/` (foto dan bukti absensi, terbuka lewat web) dan `private/` (key JWT dan log, tidak pernah dilayani lewat web).
 
 ### 4. Jalankan infra
 
@@ -405,7 +401,7 @@ go run ./cmd/api
 
 Backend berjalan di <http://localhost:8080>. Health check: <http://localhost:8080/health>.
 
-`go run ./cmd/genkey -f` membuat RSA key JWT di `be/storage/keys/`. Jika key sudah ada, generate ulang akan membuat token lama tidak valid.
+`go run ./cmd/genkey -f` membuat RSA key JWT di `be/storage/private/keys/`. Jika key sudah ada, generate ulang akan membuat token lama tidak valid.
 
 Hot reload opsional dengan [Air](https://github.com/air-verse/air):
 
@@ -482,9 +478,9 @@ Ada tiga file environment yang dipakai di proyek ini:
 | `ALLOWED_ORIGINS` | `*` | Origin CORS yang diizinkan. Gunakan origin spesifik di production. |
 | `TRUSTED_PROXIES` | kosong | Daftar proxy tepercaya, pisahkan dengan koma. |
 | `GIN_MODE` | `debug` / `release` | Mode Gin. |
-| `JWT_PRIVATE_KEY_PATH` | `storage/keys/private.pem` | Lokasi private key JWT. |
-| `JWT_PUBLIC_KEY_PATH` | `storage/keys/public.pem` | Lokasi public key JWT. |
-| `JWT_PASSPHRASE_PATH` | `storage/keys/passphrase` | Lokasi passphrase private key. |
+| `JWT_PRIVATE_KEY_PATH` | `storage/private/keys/private.pem` | Lokasi private key JWT. |
+| `JWT_PUBLIC_KEY_PATH` | `storage/private/keys/public.pem` | Lokasi public key JWT. |
+| `JWT_PASSPHRASE_PATH` | `storage/private/keys/passphrase` | Lokasi passphrase private key. |
 | `JWT_EXPIRATION` | `24` | Masa berlaku access token (jam). |
 | `JWT_REFRESH_EXPIRATION` | `168` | Masa berlaku refresh token (jam). |
 | `RATE_LIMIT_REQUESTS` | `100` | Jumlah request per window. |
@@ -667,7 +663,7 @@ docker exec -it hadiryuk-be /markabsent --dry-run
 docker exec -it hadiryuk-be /cleartmp --dry-run
 ```
 
-Log job ada di `be/storage/logs/`.
+Log job ada di `storage/private/logs/` di dalam container.
 
 ## Deployment & Maintenance
 
@@ -709,7 +705,7 @@ docker exec mysql sh -c \
 Storage:
 
 ```bash
-tar -czf backup-storage.tar.gz be/storage
+docker run --rm -v hadiryuk-storage:/s -v "$PWD":/b alpine tar -czf /b/backup-storage.tar.gz -C /s .
 ```
 
 Redis hanya menyimpan cache/session, jadi backup opsional.
@@ -731,7 +727,7 @@ docker exec -i mysql sh -c \
 - Set `GIN_MODE=release`.
 - Gunakan HTTPS di reverse proxy/load balancer.
 - Batasi akses port MySQL dan Redis (infra sudah bind ke `127.0.0.1`).
-- Backup `be/storage` dan database secara berkala.
+- Backup volume `hadiryuk-storage` dan database secara berkala.
 - Pertimbangkan mengganti pasangan key JWT sebelum go-live.
 
 ## Testing

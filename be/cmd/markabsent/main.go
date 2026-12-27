@@ -34,7 +34,7 @@ func main() {
 		log.Fatalf("Invalid timezone %q: %v", tz, err)
 	}
 
-	logger, err := helpers.NewLoggerWithSuffix("storage/logs", "markabsent")
+	logger, err := helpers.NewLoggerWithSuffix("storage/private/logs", "markabsent")
 	if err != nil {
 		log.Fatalf("[markabsent] failed to initialize logger: %v", err)
 	}

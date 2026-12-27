@@ -26,7 +26,7 @@ func (s *Services) AdminFacePhotoUpload(ctx context.Context, userID uint, fileUU
 
 	// Move file from tmp to face-photos directory first
 	// Embedding will be computed from the final path to ensure consistency
-	facePhotoPath, err := helpers.MoveFile(fileUUID, "storage/tmp", "storage/face-photos")
+	facePhotoPath, err := helpers.MoveFile(fileUUID, "storage/public/tmp", "storage/public/face-photos")
 	if err != nil {
 		s.Logger.LogEndWithError("AdminFacePhotoUpload", "Failed to move face photo: %v", err)
 		return nil, err

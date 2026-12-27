@@ -73,7 +73,7 @@ func NewContainer() (*Container, error) {
 	container := &Container{}
 
 	// Initialize Logger (early, before other components)
-	logger, err := helpers.NewLogger("storage/logs")
+	logger, err := helpers.NewLogger("storage/private/logs")
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize logger: %w", err)
 	}
@@ -151,7 +151,7 @@ func NewContainer() (*Container, error) {
 
 	// Initialize JWKS Manager
 	passphrase, err := helpers.LoadPassphrase(
-		helpers.GetEnv("JWT_PASSPHRASE_PATH", "storage/keys/passphrase"),
+		helpers.GetEnv("JWT_PASSPHRASE_PATH", "storage/private/keys/passphrase"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load JWT passphrase: %w", err)
@@ -159,8 +159,8 @@ func NewContainer() (*Container, error) {
 
 	jwksManager := &services.JWKSManager{}
 	if err := jwksManager.Initialize(
-		helpers.GetEnv("JWT_PRIVATE_KEY_PATH", "storage/keys/private.pem"),
-		helpers.GetEnv("JWT_PUBLIC_KEY_PATH", "storage/keys/public.pem"),
+		helpers.GetEnv("JWT_PRIVATE_KEY_PATH", "storage/private/keys/private.pem"),
+		helpers.GetEnv("JWT_PUBLIC_KEY_PATH", "storage/private/keys/public.pem"),
 		passphrase,
 	); err != nil {
 		return nil, fmt.Errorf("failed to initialize JWKS Manager: %w", err)

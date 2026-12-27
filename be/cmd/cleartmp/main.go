@@ -11,12 +11,12 @@ import (
 )
 
 func main() {
-	dir := flag.String("dir", helpers.GetEnv("TMP_DIR", "storage/tmp"), "Directory to clean")
+	dir := flag.String("dir", helpers.GetEnv("TMP_DIR", "storage/public/tmp"), "Directory to clean")
 	age := flag.Int("age", 24, "Delete files older than this many hours")
 	dryRun := flag.Bool("dry-run", false, "Print files that would be deleted without deleting")
 	flag.Parse()
 
-	logger, err := helpers.NewLoggerWithSuffix("storage/logs", "cleartmp")
+	logger, err := helpers.NewLoggerWithSuffix("storage/private/logs", "cleartmp")
 	if err != nil {
 		log.Fatalf("[cleartmp] failed to initialize logger: %v", err)
 	}
