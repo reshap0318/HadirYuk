@@ -323,8 +323,7 @@ Backend berjalan di dalam network, frontend dipublikasikan di port **9010**.
 ### 6. Jalankan migration dan seed
 
 ```bash
-docker exec -it hadiryuk-be /migration up
-docker exec -it hadiryuk-be /migration seed
+docker exec -it hadiryuk-be /migration up --seed
 ```
 
 Opsional, untuk data demo (karyawan, shift, lokasi, riwayat absensi):
@@ -333,7 +332,7 @@ Opsional, untuk data demo (karyawan, shift, lokasi, riwayat absensi):
 docker exec -it hadiryuk-be /migration dummy
 ```
 
-> **Peringatan:** `migration up` menghapus tabel `attendances` sebelum membuat ulang schema. Jangan jalankan perintah ini pada database yang sudah berisi data absensi yang ingin dipertahankan. Lihat [Database & Migration](#database--migration).
+> `--seed` hanya untuk instalasi pertama. Saat update, jalankan `migration up` saja. Lihat [Database & Migration](#database--migration).
 
 ### 7. Buka aplikasi
 
@@ -341,7 +340,7 @@ docker exec -it hadiryuk-be /migration dummy
 - Health check: <http://localhost:9010/be/health>
 - API base URL: `http://localhost:9010/be/api`
 
-Akun default hasil `migration seed`:
+Akun default hasil `migration up --seed`:
 
 | Role | Email | Password |
 | --- | --- | --- |
@@ -394,8 +393,7 @@ Lalu:
 ```bash
 go mod download
 go run ./cmd/genkey -f
-go run ./cmd/migration up
-go run ./cmd/migration seed
+go run ./cmd/migration up --seed
 go run ./cmd/api
 ```
 
@@ -537,7 +535,7 @@ Di dalam container:
 
 ```bash
 docker exec -it hadiryuk-be /migration up
-docker exec -it hadiryuk-be /migration seed
+docker exec -it hadiryuk-be /migration up --seed
 docker exec -it hadiryuk-be /migration dummy
 ```
 
@@ -545,19 +543,19 @@ Di host (dari folder `be`):
 
 ```bash
 go run ./cmd/migration up
-go run ./cmd/migration seed
+go run ./cmd/migration up --seed
 go run ./cmd/migration dummy
 ```
 
 | Perintah | Fungsi |
 | --- | --- |
-| `up` | AutoMigrate semua model. **Menghapus tabel `attendances` lebih dulu.** |
+| `up` | Membuat tabel dan menambah perubahan schema. Data yang ada tetap disimpan. |
+| `up --seed` | `up`, lalu mengisi permission, role, dan akun default. |
 | `down` | Drop semua tabel aplikasi. |
-| `seed` | Seed permission, role, dan akun default. |
 | `dummy` | Seed data demo: lokasi, shift, karyawan, assignment, riwayat absensi. |
-| `refresh` | `down` + `up` + `seed`. Semua data aplikasi hilang. |
+| `refresh` | `down` + `up --seed`. Semua data aplikasi hilang. |
 
-> **Penting:** `up` selalu drop tabel `attendances` sebelum migrate. Ini disengaja untuk perubahan schema, tetapi berarti data absensi lama akan hilang. Backup dulu jika database sudah berisi data penting.
+> **Penting:** `up` memakai GORM AutoMigrate: menambah tabel, kolom, dan index, tetapi tidak menghapus kolom lama. Jangan memakai `--seed` saat update: akun default yang sudah diganti emailnya akan dibuat lagi dengan password bawaan.
 
 ### Membuat user MySQL read-only untuk AI Chat
 
@@ -690,7 +688,7 @@ git pull
 docker compose up -d --build
 ```
 
-Migration tidak berjalan otomatis. Jalankan manual jika ada perubahan schema, dan ingat peringatan `migration up` yang menghapus tabel `attendances`.
+Migration tidak berjalan otomatis. Jalankan `migration up` (tanpa `--seed`) jika ada perubahan schema.
 
 ### Backup
 
@@ -773,7 +771,6 @@ Build ini memerlukan OpenCV dan file model `haarcascade_frontalface_default.xml`
 | Halaman blank setelah rebuild | Cache Service Worker/PWA | Hard refresh, clear site data, atau buka di incognito. |
 | Upload/foto gagal | Permission folder storage | Pastikan `be/storage` dapat ditulis container. Di Linux: `sudo chown -R $USER:$USER be/storage`. |
 | 502 dari Nginx | Backend belum siap atau crash | Cek `docker compose logs -f backend`. |
-| Data absensi hilang setelah migrate | `migration up` drop tabel `attendances` | Restore backup. Jangan jalankan `up` di database production tanpa backup. |
 
 ## Dokumentasi
 

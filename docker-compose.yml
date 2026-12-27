@@ -2,8 +2,8 @@
 #  HadirYuk — Production Compose
 #  Semua env variable dari file .env (root)
 #  Usage: docker compose up -d
-#  Install pertama: build, run --rm backend /migration up, lalu /migration seed.
-#  JANGAN jalankan "/migration up" saat update: tabel attendances dihapus.
+#  Install pertama: docker compose run --rm --entrypoint /migration backend up --seed
+#  Update:          docker compose run --rm --entrypoint /migration backend up
 #  Volume hadiryuk-storage: public/ (foto, terbuka lewat web), private/ (kunci JWT dan log).
 # ═══════════════════════════════════════════════════════════════
 
