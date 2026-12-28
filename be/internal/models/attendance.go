@@ -23,12 +23,14 @@ type Attendance struct {
 	LngIn          *float64       `json:"lng_in"`
 	ImageIn        string         `gorm:"type:varchar(255)" json:"image_in"`
 	DistanceMeters *float64       `json:"distance_meters"`
+	MethodIn       string         `gorm:"type:varchar(10);not null" json:"method_in"`
 
 	// Check-out
 	TimeOut         *time.Time     `json:"time_out"`
 	LatOut          *float64       `json:"lat_out"`
 	LngOut          *float64       `json:"lng_out"`
 	ImageOut        string         `gorm:"type:varchar(255)" json:"image_out"`
+	MethodOut       string         `gorm:"type:varchar(10);not null" json:"method_out"`
 	Duration        string         `gorm:"type:varchar(20)" json:"duration"`
 	DurationMinutes int            `gorm:"not null;default:0" json:"duration_minutes"`
 	OvertimeMinutes int            `gorm:"not null;default:0" json:"overtime_minutes"`
@@ -47,6 +49,13 @@ type Attendance struct {
 	Shift  Shift         `gorm:"foreignKey:ShiftID" json:"shift,omitempty"`
 	Office OfficeLocation `gorm:"foreignKey:OfficeID" json:"office,omitempty"`
 }
+
+// How a check-in or check-out was recorded. Empty means unknown, or no check-in/out at all.
+const (
+	MethodGPS    = "gps"
+	MethodQR     = "qr"
+	MethodManual = "manual" // filled by an HR correction
+)
 
 func (Attendance) TableName() string {
 	return "attendances"

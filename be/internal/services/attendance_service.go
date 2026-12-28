@@ -7,7 +7,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
 
 	"github.com/reshap0318/hadirYuk/internal/dtos"
@@ -322,6 +321,7 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 		Status:         status,
 		DistanceMeters: &minDistance,
 		ImageIn:        fotoPath,
+		MethodIn:       models.MethodGPS,
 	}
 
 	var result *models.Attendance
@@ -441,6 +441,7 @@ func (s *Services) AttendanceQRCheckIn(ctx context.Context, req dtos.AttendanceQ
 		TimeIn:     &now,
 		OfficeID:   qrCode.OfficeID,
 		Status:     status,
+		MethodIn:   models.MethodQR,
 	}
 
 	var result *models.Attendance
@@ -543,6 +544,7 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 		var err error
 		result, err = s.repo.Attendance.CloseSession(tx, activeSession.ID, map[string]interface{}{
 			"time_out":         &now,
+			"method_out":       models.MethodQR,
 			"status_out":       work.StatusOut,
 			"duration":         work.Duration,
 			"duration_minutes": work.DurationMinutes,
@@ -685,6 +687,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 			"lat_out":          &req.Lat,
 			"lng_out":          &req.Lng,
 			"image_out":        fotoPath,
+			"method_out":       models.MethodGPS,
 			"duration":         work.Duration,
 			"duration_minutes": work.DurationMinutes,
 			"overtime_minutes": work.OvertimeMinutes,
@@ -1256,8 +1259,26 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 	var result *models.Attendance
 
 	res, err := s.repo.TxManager.WithinTransactionWithResult(func(tx *gorm.DB) (interface{}, error) {
-		var err error
-		result, err = s.repo.Attendance.UpdateMap(tx, &models.Attendance{ID: id}, map[string]interface{}{
+		// The lock makes a second correction wait, so that it logs the values this one saves.
+		locked, err := s.repo.Attendance.FindForUpdate(tx, id)
+		if err != nil {
+			return nil, err
+		}
+		entry := &models.AttendanceCorrection{
+			AttendanceID: id,
+			CorrectedBy:  callerID,
+			Reason:       req.CorrectionReason,
+			CreatedAt:    now,
+			Old: models.AttendanceValues{
+				TimeIn: locked.TimeIn, TimeOut: locked.TimeOut, Status: locked.Status, StatusOut: locked.StatusOut,
+				DurationMinutes: locked.DurationMinutes, OvertimeMinutes: locked.OvertimeMinutes,
+			},
+			New: models.AttendanceValues{
+				TimeIn: &timeIn, TimeOut: &timeOut, Status: status, StatusOut: work.StatusOut,
+				DurationMinutes: work.DurationMinutes, OvertimeMinutes: work.OvertimeMinutes,
+			},
+		}
+		update := map[string]interface{}{
 			"time_in":           timeIn,
 			"time_out":          timeOut,
 			"status":            status,
@@ -1268,8 +1289,18 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 			"corrected_by":      callerID,
 			"corrected_at":      now,
 			"correction_reason": req.CorrectionReason,
-		})
+		}
+		if locked.TimeIn == nil {
+			update["method_in"] = models.MethodManual
+		}
+		if locked.TimeOut == nil {
+			update["method_out"] = models.MethodManual
+		}
+		result, err = s.repo.Attendance.UpdateMap(tx, &models.Attendance{ID: id}, update)
 		if err != nil {
+			return nil, err
+		}
+		if err := s.repo.Attendance.CreateCorrection(tx, entry); err != nil {
 			return nil, err
 		}
 
@@ -1296,6 +1327,48 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 	dto := dtos.ToAttendanceDTO(result)
 	s.Logger.LogEnd("AttendanceCorrect", "Attendance %d corrected by user %d, status=%s, duration=%s", id, callerID, status, work.Duration)
 	return &dto, nil
+}
+
+// AttendanceCorrections returns the correction log of an attendance, for its owner or for HR.
+func (s *Services) AttendanceCorrections(ctx context.Context, id uint) ([]dtos.AttendanceCorrectionDTO, error) {
+	s.Logger.LogStart("AttendanceCorrections", "Fetching corrections of attendance %d", id)
+
+	callerID := helpers.GetCallerID(ctx)
+	if callerID == 0 {
+		s.Logger.LogEndWithError("AttendanceCorrections", "Invalid token: caller ID not found")
+		return nil, helpers.ErrInvalidToken
+	}
+
+	attendance, err := s.repo.Attendance.FindByID(nil, id)
+	if err != nil {
+		s.Logger.LogEndWithError("AttendanceCorrections", "Attendance record not found: %v", err)
+		return nil, err
+	}
+	if attendance.UserID != callerID && !s.Access.HasPermission(ctx, "attendance.view-all") {
+		s.Logger.LogEndWithError("AttendanceCorrections", "Caller %d may not view attendance %d", callerID, id)
+		return nil, helpers.ErrForbidden
+	}
+
+	corrections, err := s.repo.Attendance.FindCorrections(nil, id)
+	if err != nil {
+		s.Logger.LogEndWithError("AttendanceCorrections", "Failed to fetch corrections: %v", err)
+		return nil, err
+	}
+	result := make([]dtos.AttendanceCorrectionDTO, len(corrections))
+	for i, c := range corrections {
+		result[i] = dtos.AttendanceCorrectionDTO{
+			ID: c.ID, CorrectedBy: c.CorrectedBy, CorrectedByName: c.Corrector.Name,
+			Reason: c.Reason, CreatedAt: c.CreatedAt, Old: c.Old, New: c.New,
+		}
+	}
+
+	s.Logger.LogEnd("AttendanceCorrections", "Found %d corrections", len(result))
+	return result, nil
+}
+
+// AttendanceDepartments returns the departments the report can be filtered on.
+func (s *Services) AttendanceDepartments(ctx context.Context) ([]string, error) {
+	return s.repo.Attendance.FindDepartments(nil)
 }
 
 // AttendanceReport returns attendance report with filters (HR only).
@@ -1347,114 +1420,6 @@ func (s *Services) AttendanceReport(ctx context.Context, req dtos.AttendanceRepo
 		PageSize:   result.PageSize,
 		TotalPages: result.TotalPages,
 	}, nil
-}
-
-// maxReportExportRows caps how many rows a single Excel export may contain.
-// Reports larger than this must be narrowed (e.g. by date range) instead of exported wholesale.
-const maxReportExportRows = 10000
-
-// AttendanceReportExport builds an Excel workbook for the attendance report (HR only).
-func (s *Services) AttendanceReportExport(ctx context.Context, req dtos.AttendanceReportRequest) (*excelize.File, error) {
-	s.Logger.LogStart("AttendanceReportExport", "Exporting attendance report to Excel")
-
-	dateFrom := validDateFilter(req.DateFrom)
-	dateTo := validDateFilter(req.DateTo)
-
-	// Fetch up to maxReportExportRows in one page — if the true total exceeds
-	// that, reject instead of silently exporting a truncated file.
-	result, err := s.repo.Attendance.FindHistoryAll(nil, req.UserID, req.Department, dateFrom, dateTo, req.Status, 1, maxReportExportRows, "User", "Shift", "Office")
-	if err != nil {
-		s.Logger.LogEndWithError("AttendanceReportExport", "Failed to fetch report: %v", err)
-		return nil, err
-	}
-
-	if result.Total > maxReportExportRows {
-		s.Logger.LogEndWithError("AttendanceReportExport", "Report too large: %d rows", result.Total)
-		return nil, &helpers.CustomError{Message: fmt.Sprintf("Data terlalu banyak untuk diekspor (%d baris, maks %d). Silakan persempit rentang tanggal atau filter lainnya.", result.Total, maxReportExportRows)}
-	}
-
-	f := excelize.NewFile()
-	const sheet = "Laporan Absensi"
-	f.SetSheetName(f.GetSheetName(0), sheet)
-
-	headers := []string{"Tanggal", "Nama Karyawan", "Shift", "Kantor", "Check-in", "Check-out", "Durasi", "Lembur (menit)", "Status", "Status Keluar"}
-	for col, h := range headers {
-		cell, _ := excelize.CoordinatesToCellName(col+1, 1)
-		f.SetCellValue(sheet, cell, h)
-	}
-
-	colWidths := []float64{14, 24, 16, 20, 12, 12, 12, 16, 14, 16}
-	for col, w := range colWidths {
-		colName, _ := excelize.ColumnNumberToName(col + 1)
-		f.SetColWidth(sheet, colName, colName, w)
-	}
-
-	headerStyle, styleErr := f.NewStyle(&excelize.Style{
-		Font:      &excelize.Font{Bold: true, Color: "FFFFFF"},
-		Fill:      excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"4472C4"}},
-		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
-		Border: []excelize.Border{
-			{Type: "left", Color: "000000", Style: 1},
-			{Type: "top", Color: "000000", Style: 1},
-			{Type: "right", Color: "000000", Style: 1},
-			{Type: "bottom", Color: "000000", Style: 1},
-		},
-	})
-	if styleErr == nil {
-		lastCol, _ := excelize.ColumnNumberToName(len(headers))
-		f.SetCellStyle(sheet, "A1", lastCol+"1", headerStyle)
-	}
-
-	statusLabels := map[string]string{"present": "Hadir", "late": "Terlambat", "absent": "Tidak Hadir"}
-	statusOutLabels := map[string]string{"on_time": "Tepat Waktu", "early_leave": "Pulang Cepat", statusOutForgot: "Lupa Check-out"}
-
-	for i, att := range result.Data {
-		row := i + 2
-
-		userName := ""
-		if att.User.ID != 0 {
-			userName = att.User.Name
-		}
-		shiftName := ""
-		if att.Shift.ID != 0 {
-			shiftName = att.Shift.Name
-		}
-		officeName := ""
-		if att.Office.ID != 0 {
-			officeName = att.Office.Name
-		}
-		timeIn, timeOut := "-", "-"
-		if att.TimeIn != nil {
-			timeIn = att.TimeIn.Format("15:04")
-		}
-		if att.TimeOut != nil {
-			timeOut = att.TimeOut.Format("15:04")
-		}
-		status := statusLabels[att.Status]
-		if status == "" {
-			status = att.Status
-		}
-
-		values := []interface{}{
-			att.Date.Format("2006-01-02"),
-			userName,
-			shiftName,
-			officeName,
-			timeIn,
-			timeOut,
-			att.Duration,
-			att.OvertimeMinutes,
-			status,
-			statusOutLabels[att.StatusOut],
-		}
-		for col, v := range values {
-			cell, _ := excelize.CoordinatesToCellName(col+1, row)
-			f.SetCellValue(sheet, cell, v)
-		}
-	}
-
-	s.Logger.LogEnd("AttendanceReportExport", "Exported %d rows", len(result.Data))
-	return f, nil
 }
 
 // AttendanceLateStats returns late attendance statistics (HR only).

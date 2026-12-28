@@ -125,9 +125,30 @@ export interface IAttendanceHistoryItem {
   overtime_minutes?: number
   image_in?: string
   image_out?: string
+  method_in?: string
+  method_out?: string
   corrected_by?: number
   corrected_at?: string
   correction_reason?: string
+}
+
+export interface ICorrectionValues {
+  time_in: string | null
+  time_out: string | null
+  status: string
+  status_out: string
+  duration_minutes: number
+  overtime_minutes: number
+}
+
+export interface ICorrectionLog {
+  id: number
+  corrected_by: number
+  corrected_by_name: string
+  reason: string
+  created_at: string
+  old: ICorrectionValues
+  new: ICorrectionValues
 }
 
 export interface IHistoryParams {
@@ -138,6 +159,7 @@ export interface IHistoryParams {
   page_size?: number
   user?: string
   user_id?: number
+  department?: string
 }
 
 export interface IMonthlyStats {
@@ -733,10 +755,14 @@ export const useAttendanceStore = defineStore('attendance', () => {
     }
   }
 
+  // only the latest request may fill the list, a slow earlier answer is dropped
+  let reportRequest = 0
+
   /**
    * Fetch attendance report
    */
-  async function fetchReport(params: IHistoryParams = {}): Promise<void> {
+  async function fetchReport(params: IHistoryParams = {}): Promise<boolean> {
+    const current = ++reportRequest
     loading.value.Report = true
     try {
       const { data } = await get<IApiResponse<IAttendanceHistoryItem[]>>('/attendance/reports', {
@@ -745,38 +771,73 @@ export const useAttendanceStore = defineStore('attendance', () => {
           date_to: params.date_to,
           user_id: params.user_id,
           status: params.status,
+          department: params.department,
           page: params.page || 1,
           page_size: params.page_size || 20,
         },
       })
 
+      if (current !== reportRequest) return false
       history.value = data.data || []
       historyTotal.value = data.metadata?.total || 0
       historyPage.value = data.metadata?.page || 1
       historyPageSize.value = data.metadata?.page_size || 20
+      return true
     } catch (error: any) {
+      if (current !== reportRequest) return false
       const message = error?.response?.data?.message || 'Gagal memuat laporan absensi.'
       swal.error('Gagal', message)
+      return false
     } finally {
-      loading.value.Report = false
+      if (current === reportRequest) loading.value.Report = false
     }
   }
 
   /**
-   * Export attendance report to Excel, returns the file blob or null on failure.
+   * Departments for the report filter
    */
-  async function exportReport(params: IHistoryParams = {}): Promise<Blob | null> {
+  async function fetchDepartments(): Promise<string[]> {
+    try {
+      const { data } = await get<IApiResponse<string[]>>('/attendance/reports/departments')
+      return data.data || []
+    } catch (error: any) {
+      console.error('Failed to fetch departments', error)
+      return []
+    }
+  }
+
+  /**
+   * Correction log of one attendance. Errors are thrown: the caller shows them inline.
+   */
+  async function fetchCorrections(id: number): Promise<ICorrectionLog[]> {
+    const { data } = await get<IApiResponse<ICorrectionLog[]>>(`/attendance/${id}/corrections`, {
+      hideError: true,
+    })
+    return data.data || []
+  }
+
+  /**
+   * Export attendance report to Excel or PDF, returns the file blob or null on failure.
+   */
+  async function exportReport(
+    params: IHistoryParams = {},
+    format: 'xlsx' | 'pdf' = 'xlsx',
+  ): Promise<Blob | null> {
     loading.value.Export = true
     try {
-      const response = await get<Blob>('/attendance/reports/export', {
+      const url = '/attendance/reports/export' + (format === 'pdf' ? '/pdf' : '')
+      const response = await get<Blob>(url, {
         params: {
           date_from: params.date_from,
           date_to: params.date_to,
           user_id: params.user_id,
           status: params.status,
+          department: params.department,
         },
         responseType: 'blob',
         hideError: true,
+        // building a large file takes longer than the default 10 s
+        timeout: 60000,
       })
       return response.data
     } catch (error: any) {
@@ -859,6 +920,8 @@ export const useAttendanceStore = defineStore('attendance', () => {
     fetchHistory,
     fetchReport,
     exportReport,
+    fetchDepartments,
+    fetchCorrections,
     // Stats
     fetchMonthlyStats,
     fetchLateStats,

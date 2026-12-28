@@ -6,6 +6,7 @@ import (
 
 	"github.com/reshap0318/hadirYuk/internal/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type AttendanceRepository struct {
@@ -21,11 +22,11 @@ func NewAttendanceRepository(db *gorm.DB) *AttendanceRepository {
 // ErrSessionClosed means the session already has a check-out.
 var ErrSessionClosed = errors.New("attendance session already closed")
 
-// preloadAttendance loads the relations. A deleted shift is loaded too: its hours are still
-// needed to calculate the attendances that used it.
+// preloadAttendance loads the relations. A deleted shift or user is loaded too: the hours are still
+// needed to calculate the attendances that used the shift, the name to tell whose row it is.
 func preloadAttendance(query *gorm.DB, preloads []string) *gorm.DB {
 	for _, preload := range preloads {
-		if preload == "Shift" {
+		if preload == "Shift" || preload == "User" {
 			query = query.Preload(preload, func(db *gorm.DB) *gorm.DB { return db.Unscoped() })
 		} else {
 			query = query.Preload(preload)
@@ -57,6 +58,42 @@ func (r *AttendanceRepository) FindByIDWithShift(tx *gorm.DB, id uint) (*models.
 		return nil, err
 	}
 	return &attendance, nil
+}
+
+// FindForUpdate reads an attendance and locks its row until tx ends.
+func (r *AttendanceRepository) FindForUpdate(tx *gorm.DB, id uint) (*models.Attendance, error) {
+	var attendance models.Attendance
+	if err := r.getDB(tx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&attendance, id).Error; err != nil {
+		return nil, err
+	}
+	return &attendance, nil
+}
+
+// CreateCorrection adds an entry to the correction log.
+func (r *AttendanceRepository) CreateCorrection(tx *gorm.DB, correction *models.AttendanceCorrection) error {
+	return r.getDB(tx).Create(correction).Error
+}
+
+// FindCorrections lists the corrections of an attendance, newest first, with who made them.
+func (r *AttendanceRepository) FindCorrections(tx *gorm.DB, attendanceID uint) ([]models.AttendanceCorrection, error) {
+	var corrections []models.AttendanceCorrection
+	err := r.getDB(tx).
+		Preload("Corrector", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Where("attendance_id = ?", attendanceID).
+		Order("id DESC"). // ids are given inside the row lock, created_at before it
+		Find(&corrections).Error
+	return corrections, err
+}
+
+// FindDepartments lists the departments of the users that are not deleted.
+func (r *AttendanceRepository) FindDepartments(tx *gorm.DB) ([]string, error) {
+	departments := []string{}
+	err := r.getDB(tx).Model(&models.UserProfile{}).
+		Joins("JOIN users ON users.id = user_profiles.user_id AND users.deleted_at IS NULL").
+		Where("TRIM(department) <> ''").
+		Distinct("department").Order("department").
+		Pluck("department", &departments).Error
+	return departments, err
 }
 
 // CloseSession saves a check-out only while the session is still open, so that of two check-outs

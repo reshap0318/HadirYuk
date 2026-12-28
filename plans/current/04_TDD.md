@@ -32,7 +32,7 @@ last_modified: 2026-06-15
 | **QR Generator** | qrcode (npm) | Latest | QR code image generation on frontend |
 | **Charts** | Chart.js / ECharts | Latest | Dashboard visualizations |
 | **Export Excel** | xlsx (Go backend) | Latest | Excel export |
-| **Export PDF** | gofpdf (Go backend) | Latest | PDF export |
+| **Export PDF** | go-pdf/fpdf (Go backend) | Latest | PDF export |
 | **Migration** | goose (SQL files) | 3.27 | Database migration |
 
 ## 2. System Architecture
@@ -199,6 +199,8 @@ erDiagram
     SHIFTS ||--o{ USER_SHIFT_ASSIGNMENTS : assigned
 
     OFFICE_LOCATIONS ||--o{ ATTENDANCES : recorded_at
+    ATTENDANCES ||--o{ ATTENDANCE_CORRECTIONS : corrected
+    USERS ||--o{ ATTENDANCE_CORRECTIONS : corrects
     OFFICE_LOCATIONS ||--o{ QR_CODES : generates
 
 
@@ -314,11 +316,33 @@ erDiagram
         varchar image_out
         varchar status
         decimal distance_meters
+        varchar method_in
+        varchar method_out
         varchar duration
         int overtime_minutes
         datetime created_at
         datetime updated_at
         datetime deleted_at
+    }
+
+    ATTENDANCE_CORRECTIONS {
+        bigint id PK
+        bigint attendance_id FK
+        bigint corrected_by FK
+        text reason
+        datetime created_at
+        datetime old_time_in
+        datetime old_time_out
+        varchar old_status
+        varchar old_status_out
+        int old_duration_minutes
+        int old_overtime_minutes
+        datetime new_time_in
+        datetime new_time_out
+        varchar new_status
+        varchar new_status_out
+        int new_duration_minutes
+        int new_overtime_minutes
     }
 
     QR_CODES {
@@ -365,7 +389,7 @@ erDiagram
 |-------|-----------------|
 | `ATTENDANCES.status` | `present`, `late`, `absent` |
 | `NOTIFICATIONS.type` | `info`, `warning`, `success`, `error` |
-> **Note**: Check-in/check-out method (`geotagging` vs `qr_code`) is NOT stored as a separate field. The presence of `lat_in`/`lng_in` indicates geotagging method.
+> **Note**: `ATTENDANCES.method_in` / `method_out` store how each side was recorded: `gps`, `qr`, `manual` (HR correction) or empty (unknown).
 
 ## 4. API Contract
 
@@ -405,6 +429,10 @@ erDiagram
 > **Check-out Window Logic:** User can check-out from `shiftEnd - flexi_minutes` onwards. Check-out before that is rejected. Check-out before `shiftEnd` is `early_leave`; after `shiftEnd`, `overtime_minutes` is counted from `shiftEnd`. More than 6 hours after `shiftEnd` the request needs `checkout_reason`; without it the answer is 422 with `errors.checkout_reason`, and nothing is saved. `overtime` counts as usual; `forgot` counts up to `shiftEnd` without overtime and sets `status_out` to `forgot`. More than 24 hours after `shiftEnd` it always counts as forgotten. The same applies to `/api/attendance/checkout/qr`.
 
 > **Recorded Shift Hours:** `shift_start`/`shift_end` are copied from the shift when the attendance is created. Lateness, check-out and corrections use them, so editing a shift does not change attendances that already exist.
+
+> **Method:** `method_in`/`method_out` are `gps`, `qr`, `manual` (an HR correction filled an empty time) or empty (unknown or absent).
+
+> **Correction Log:** each correction adds a row to `attendance_corrections` with the values before and after, in the same transaction. Corrections made before this table exist only as `corrected_*` on the attendance.
 
 > **Auto-Detect Shift:** Backend uses `findApplicableShift()` to determine which shift the user should check-in/out based on the current time. No `shift_id` is required from the frontend.
 
@@ -488,9 +516,11 @@ erDiagram
 
 | Endpoint | Method | Auth | Permission | Request Payload | Success Response |
 |----------|--------|------|------------|-----------------|------------------|
-| `/api/reports/attendance` | GET | ✅ | `report.view` | `?date_from=...&date_to=...&user=1&department=...&status=...` | `{ "code": 200, "message": "...", "data": [...], "metadata": { "total": 100, ... } }` |
-| `/api/reports/attendance/export/excel` | GET | ✅ | `report.export-excel` | `?date_from=...&date_to=...` | `File download (.xlsx)` |
-| `/api/reports/attendance/export/pdf` | GET | ✅ | `report.export-pdf` | `?date_from=...&date_to=...` | `File download (.pdf)` |
+| `/api/attendance/reports` | GET | ✅ | `report.view` | `?date_from=...&date_to=...&user=1&department=...&status=...` | `{ "code": 200, "message": "...", "data": [...], "metadata": { "total": 100, ... } }` |
+| `/api/attendance/reports/export` | GET | ✅ | `report.export-excel` | same filters | `File download (.xlsx)` |
+| `/api/attendance/reports/export/pdf` | GET | ✅ | `report.export-pdf` | same filters | `File download (.pdf)` |
+| `/api/attendance/reports/departments` | GET | ✅ | `report.view` | - | `{ "data": ["Finance", "IT"] }` |
+| `/api/attendance/:id/corrections` | GET | ✅ | owner or `attendance.view-all` | - | `{ "data": [{ "id", "corrected_by", "corrected_by_name", "reason", "created_at", "old": {...}, "new": {...} }] }` |
 
 ### §4.10 Profile Endpoints
 
@@ -564,9 +594,9 @@ erDiagram
 | `location.delete` | DELETE /api/locations/:id |
 | `dashboard.view-hr` | GET /api/dashboard/hr |
 | `dashboard.view-admin` | GET /api/dashboard/admin |
-| `report.view` | GET /api/reports/* |
-| `report.export-excel` | GET /api/reports/*/export/excel |
-| `report.export-pdf` | GET /api/reports/*/export/pdf |
+| `report.view` | GET /api/attendance/reports, GET /api/attendance/reports/departments |
+| `report.export-excel` | GET /api/attendance/reports/export |
+| `report.export-pdf` | GET /api/attendance/reports/export/pdf |
 | `qrcode.generate` | POST /api/qr-codes/generate |
 | `qrcode.view` | GET /api/qr-codes |
 | `qrcode.revoke` | POST /api/qr-codes/:id/revoke |

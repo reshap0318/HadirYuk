@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -235,6 +236,47 @@ func (h *Handlers) AttendanceReportExport(c *gin.Context) {
 		helpers.HandleError(c, err, "Failed to write Excel file")
 		return
 	}
+}
+
+func (h *Handlers) AttendanceReportExportPDF(c *gin.Context) {
+	var req dtos.AttendanceReportRequest
+	if err := c.ShouldBindQuery(&req); err != nil {
+		helpers.BadRequest(c, "Invalid query parameters")
+		return
+	}
+
+	file, err := h.svcs.AttendanceReportExportPDF(c.Request.Context(), req)
+	if helpers.HandleError(c, err, "") {
+		return
+	}
+
+	filename := fmt.Sprintf("laporan-absensi-%s.pdf", time.Now().Format("2006-01-02"))
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	c.Data(http.StatusOK, "application/pdf", file)
+}
+
+func (h *Handlers) AttendanceReportDepartments(c *gin.Context) {
+	departments, err := h.svcs.AttendanceDepartments(c.Request.Context())
+	if helpers.HandleError(c, err, "") {
+		return
+	}
+
+	helpers.OK(c, "Departments retrieved", departments)
+}
+
+func (h *Handlers) AttendanceCorrections(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		helpers.BadRequest(c, "Invalid attendance ID")
+		return
+	}
+
+	corrections, err := h.svcs.AttendanceCorrections(c.Request.Context(), uint(id))
+	if helpers.HandleError(c, err, "") {
+		return
+	}
+
+	helpers.OK(c, "Attendance corrections retrieved", corrections)
 }
 
 func (h *Handlers) AttendanceLateStats(c *gin.Context) {

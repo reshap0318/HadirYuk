@@ -2,12 +2,12 @@
 import { UiCard, UiButton, UiPagination, UiEmptyState, UiBadge, UiTable } from '@/components/utils'
 import { ref, onMounted, computed } from 'vue'
 import { useAttendanceStore } from '@/stores/attendance'
-import type { IAttendanceHistoryItem } from '@/stores/attendance'
+import type { IAttendanceHistoryItem, IHistoryParams } from '@/stores/attendance'
 import { useUserStore } from '@/stores/user'
 import type { IUser } from '@/stores/user'
 import type { TTableColumn } from '@/components/utils/types'
 import { PhDownload, PhCalendar, PhPencil, PhEye } from '@phosphor-icons/vue'
-import swal from '@/plugins/swal'
+import { getStatusBadge, getStatusOutBadge, getMethodLabel } from '@/helpers/attendance'
 import FormModal from '@/pages/attendance/correction/FormModal.vue'
 import DetailModal from '@/pages/attendance/history/DetailModal.vue'
 
@@ -21,7 +21,12 @@ const dateFrom = ref('')
 const dateTo = ref('')
 const statusFilter = ref('')
 const userFilter = ref<number | ''>('')
+const departmentFilter = ref('')
 const users = ref<IUser[]>([])
+const departments = ref<string[]>([])
+// filters of the list on screen; paging and exports use these, not unapplied or failed ones
+const applied = ref<IHistoryParams>({})
+const exporting = ref<'xlsx' | 'pdf'>()
 const showFilters = ref(true)
 
 const statusOptions = [
@@ -42,6 +47,7 @@ const columns: TTableColumn[] = [
   { title: 'Shift', data: 'shift_name' },
   { title: 'Check-in', data: 'time_in' },
   { title: 'Check-out', data: 'time_out' },
+  { title: 'Metode', data: 'method' },
   { title: 'Durasi', data: 'duration' },
   { title: 'Status', data: 'status' },
   { title: 'Aksi', data: 'action', class: 'w-10' },
@@ -57,38 +63,15 @@ function formatTime(timeString: string): string {
   return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 }
 
-function getStatusBadge(status: string): {
-  label: string
-  color: 'primary' | 'danger' | 'info' | 'warning'
-} {
-  const map: Record<string, { label: string; color: 'primary' | 'danger' | 'info' | 'warning' }> = {
-    present: { label: 'Hadir', color: 'primary' },
-    late: { label: 'Terlambat', color: 'warning' },
-    absent: { label: 'Tidak Hadir', color: 'danger' },
-  }
-  return map[status] || { label: status, color: 'primary' }
-}
-
-function getStatusOutBadge(statusOut?: string): {
-  label: string
-  color: 'primary' | 'danger' | 'info' | 'warning'
-} | null {
-  if (!statusOut) return null
-  const map: Record<string, { label: string; color: 'primary' | 'danger' | 'info' | 'warning' }> = {
-    on_time: { label: 'Tepat Waktu', color: 'primary' },
-    early_leave: { label: 'Pulang Cepat', color: 'warning' },
-    forgot: { label: 'Lupa Check-out', color: 'danger' },
-  }
-  return map[statusOut] || null
-}
-
-function applyFilters() {
-  attendanceStore.fetchReport({
+async function applyFilters() {
+  const params = {
     date_from: dateFrom.value || undefined,
     date_to: dateTo.value || undefined,
     status: statusFilter.value || undefined,
     user_id: userFilter.value || undefined,
-  })
+    department: departmentFilter.value || undefined,
+  }
+  if (await attendanceStore.fetchReport(params)) applied.value = params
 }
 
 function resetFilters() {
@@ -96,48 +79,37 @@ function resetFilters() {
   dateTo.value = ''
   statusFilter.value = ''
   userFilter.value = ''
-  attendanceStore.fetchReport()
+  departmentFilter.value = ''
+  applyFilters()
 }
 
 function handlePageChange(page: number) {
-  attendanceStore.fetchReport({
-    date_from: dateFrom.value || undefined,
-    date_to: dateTo.value || undefined,
-    status: statusFilter.value || undefined,
-    user_id: userFilter.value || undefined,
-    page,
-  })
+  attendanceStore.fetchReport({ ...applied.value, page })
 }
 
-async function exportExcel() {
-  const blob = await attendanceStore.exportReport({
-    date_from: dateFrom.value || undefined,
-    date_to: dateTo.value || undefined,
-    status: statusFilter.value || undefined,
-    user_id: userFilter.value || undefined,
-  })
+async function exportFile(format: 'xlsx' | 'pdf') {
+  exporting.value = format
+  const blob = await attendanceStore.exportReport(applied.value, format)
+  exporting.value = undefined
   if (!blob) return
 
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `laporan-absensi-${new Date().toISOString().slice(0, 10)}.xlsx`
+  link.download = `laporan-absensi-${new Date().toISOString().slice(0, 10)}.${format}`
   document.body.appendChild(link)
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
 }
 
-function exportPDF() {
-  swal.info('Info', 'Fitur export PDF belum tersedia.')
-}
-
 function onCorrectionSuccess() {
-  applyFilters()
+  handlePageChange(currentPage.value)
 }
 
 onMounted(async () => {
   attendanceStore.fetchReport()
+  attendanceStore.fetchDepartments().then((list) => (departments.value = list))
   users.value = await userStore.fetchAllUsers()
 })
 </script>
@@ -158,30 +130,31 @@ onMounted(async () => {
           size="sm"
           outline
           :disabled="attendanceStore.history.length === 0 || attendanceStore.loading.Export"
-          @click="exportExcel"
+          @click="exportFile('xlsx')"
         >
           <template #icon>
             <PhDownload class="w-4 h-4" />
           </template>
-          {{ attendanceStore.loading.Export ? 'Mengekspor...' : 'Excel' }}
+          {{ exporting === 'xlsx' ? 'Mengekspor...' : 'Excel' }}
         </UiButton>
         <UiButton
+          v-permission="['report.export-pdf']"
           size="sm"
           outline
-          :disabled="attendanceStore.history.length === 0"
-          @click="exportPDF"
+          :disabled="attendanceStore.history.length === 0 || attendanceStore.loading.Export"
+          @click="exportFile('pdf')"
         >
           <template #icon>
             <PhDownload class="w-4 h-4" />
           </template>
-          PDF
+          {{ exporting === 'pdf' ? 'Mengekspor...' : 'PDF' }}
         </UiButton>
       </div>
     </div>
 
     <!-- Filters -->
     <UiCard v-if="showFilters" class="mb-6">
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal Mulai</label>
           <input
@@ -208,6 +181,19 @@ onMounted(async () => {
             <option v-for="user in users" :key="user.id" :value="user.id">
               {{ user.name }}
             </option>
+          </select>
+        </div>
+        <div>
+          <label for="filter-department" class="block text-sm font-medium text-gray-700 mb-1">
+            Departemen
+          </label>
+          <select
+            id="filter-department"
+            v-model="departmentFilter"
+            class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+          >
+            <option value="">Semua Departemen</option>
+            <option v-for="name in departments" :key="name" :value="name">{{ name }}</option>
           </select>
         </div>
         <div>
@@ -252,6 +238,13 @@ onMounted(async () => {
 
       <template #time_out="{ value }">
         <span class="text-sm">{{ value ? formatTime(value as string) : '-' }}</span>
+      </template>
+
+      <template #method="{ item }">
+        <div class="text-xs whitespace-nowrap">
+          <div>Masuk: {{ getMethodLabel(item.method_in as string | undefined) }}</div>
+          <div>Keluar: {{ getMethodLabel(item.method_out as string | undefined) }}</div>
+        </div>
       </template>
 
       <template #duration="{ value }">

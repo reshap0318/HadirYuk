@@ -8,6 +8,7 @@ import {
   UiBadge,
 } from '@/components/utils'
 import DetailModal from './DetailModal.vue'
+import { getStatusBadge, getStatusOutBadge } from '@/helpers/attendance'
 import { ref, onMounted, computed } from 'vue'
 import { useAttendanceStore } from '@/stores/attendance'
 import type { IAttendanceHistoryItem } from '@/stores/attendance'
@@ -46,31 +47,6 @@ function formatDate(dateString: string): string {
 function formatTime(timeString: string): string {
   const date = new Date(timeString)
   return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-}
-
-function getStatusBadge(status: string): {
-  label: string
-  color: 'primary' | 'danger' | 'info' | 'warning'
-} {
-  const map: Record<string, { label: string; color: 'primary' | 'danger' | 'info' | 'warning' }> = {
-    present: { label: 'Hadir', color: 'primary' },
-    late: { label: 'Terlambat', color: 'warning' },
-    absent: { label: 'Tidak Hadir', color: 'danger' },
-  }
-  return map[status] || { label: status, color: 'primary' }
-}
-
-function getStatusOutBadge(statusOut?: string): {
-  label: string
-  color: 'primary' | 'danger' | 'info' | 'warning'
-} | null {
-  if (!statusOut) return null
-  const map: Record<string, { label: string; color: 'primary' | 'danger' | 'info' | 'warning' }> = {
-    on_time: { label: 'Tepat Waktu', color: 'primary' },
-    early_leave: { label: 'Pulang Cepat', color: 'warning' },
-    forgot: { label: 'Lupa Check-out', color: 'danger' },
-  }
-  return map[statusOut] || null
 }
 
 function openDetail(item: IAttendanceHistoryItem) {

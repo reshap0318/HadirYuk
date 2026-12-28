@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -56,8 +57,8 @@ func (s *Services) ProfileUpdate(ctx context.Context, userID uint, req dtos.Prof
 	if req.Phone != "" {
 		profileUpdates["phone"] = req.Phone
 	}
-	if req.Department != "" {
-		profileUpdates["department"] = req.Department
+	if department := strings.TrimSpace(req.Department); department != "" {
+		profileUpdates["department"] = department
 	}
 	if req.Position != "" {
 		profileUpdates["position"] = req.Position

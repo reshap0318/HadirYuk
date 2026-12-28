@@ -34,7 +34,7 @@ HadirYuk adalah aplikasi absensi untuk karyawan kantor. Setiap absensi dapat div
 - **Photo evidence** — foto check-in/check-out disimpan sebagai bukti.
 - **QR Code** — alternatif absensi dengan scan QR Code yang berlaku pada lokasi tertentu.
 - **Shift management** — jadwal shift, assignment ke karyawan, dan tampilan jadwal.
-- **Reporting** — rekap absensi, statistik keterlambatan, dan export Excel.
+- **Reporting** — rekap absensi, statistik keterlambatan, serta export Excel dan PDF.
 
 Aplikasi juga memiliki dashboard berbeda untuk Karyawan, HR Admin, dan Super Admin, serta fitur opsional AI Customer Service berbasis Text-to-SQL.
 
@@ -46,8 +46,9 @@ Aplikasi juga memiliki dashboard berbeda untuk Karyawan, HR Admin, dan Super Adm
 - Check-in dan check-out dengan QR Code.
 - Validasi radius lokasi kantor di sisi server.
 - Status absensi hari ini, riwayat absensi, dan statistik bulanan.
-- Koreksi absensi oleh HR Admin.
-- Laporan absensi dan export Excel.
+- Koreksi absensi oleh HR Admin, dengan log nilai sebelum dan sesudah.
+- Metode absensi (GPS, QR Code, Koreksi HR) tercatat.
+- Laporan absensi (filter departemen) serta export Excel dan PDF.
 - Statistik keterlambatan.
 
 ### Manajemen
@@ -89,7 +90,7 @@ Aplikasi juga memiliki dashboard berbeda untuk Karyawan, HR Admin, dan Super Adm
 | Cache | Redis 7 |
 | Autentikasi | JWT RS256, bcrypt |
 | Validasi | go-playground/validator |
-| Export | Excelize (Excel) |
+| Export | Excelize (Excel), fpdf (PDF) |
 | AI Chat | OpenAI-compatible API (OpenAI, DeepSeek, Ollama, dll.) |
 | Face Recognition | GoCV/OpenCV (opsional) |
 | Frontend | Vue 3, TypeScript, Vite 6 |
@@ -614,7 +615,7 @@ Login gagal dibatasi dalam 15 menit: 5 kali per email dan alamat, 15 kali per em
 | `/api/roles` | CRUD role. |
 | `/api/permissions` | CRUD permission. |
 | `/api/attendance` | Check-in/out, QR, riwayat, statistik, koreksi, laporan. |
-| `/api/attendance/reports` | Laporan dan export Excel. |
+| `/api/attendance/reports` | Laporan, daftar departemen, export Excel dan PDF. |
 | `/api/shifts` | CRUD shift dan assignment. |
 | `/api/shifts/schedule` | Jadwal shift karyawan. |
 | `/api/locations` | CRUD lokasi kantor. |

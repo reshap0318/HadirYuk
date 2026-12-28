@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { UiModal, UiBadge } from '@/components/utils'
 import { ref, computed } from 'vue'
+import { useAttendanceStore } from '@/stores/attendance'
+import type { IAttendanceHistoryItem, ICorrectionLog, ICorrectionValues } from '@/stores/attendance'
+import { getStatusBadge, getStatusOutBadge, getMethodLabel } from '@/helpers/attendance'
+import { formatDateForInput } from '@/helpers/date'
 import {
   PhCalendar,
   PhClock,
@@ -9,65 +13,75 @@ import {
   PhBriefcase,
   PhTimer,
   PhWarning,
+  PhFingerprint,
 } from '@phosphor-icons/vue'
 
-interface IAttendanceDetail {
-  id: number
-  user_id: number
-  user_name: string
-  shift_id: number
-  shift_name: string
-  date: string
-  office_id: number
-  office_name: string
-  status: string
-  status_out?: string
-  time_in?: string
-  time_out?: string
-  duration?: string
-  distance_meters?: number
-  overtime_minutes?: number
-  image_in?: string
-  image_out?: string
-  corrected_by?: number
-  corrected_at?: string
-  correction_reason?: string
-}
+const attendanceStore = useAttendanceStore()
 
 const modalVisible = ref(false)
-const detail = ref<IAttendanceDetail | null>(null)
+const detail = ref<IAttendanceHistoryItem | null>(null)
+const corrections = ref<ICorrectionLog[]>([])
+const correctionsLoading = ref(false)
+const correctionsError = ref('')
 
-const statusMap: Record<
-  string,
-  { label: string; color: 'primary' | 'danger' | 'info' | 'warning' }
-> = {
-  present: { label: 'Hadir', color: 'primary' },
-  late: { label: 'Terlambat', color: 'warning' },
-  absent: { label: 'Tidak Hadir', color: 'danger' },
-}
+const statusBadge = computed(() => getStatusBadge(detail.value?.status || '-'))
+const statusOutBadge = computed(() => getStatusOutBadge(detail.value?.status_out))
 
-const statusBadge = computed(() => {
-  if (!detail.value) return { label: '-', color: 'primary' as const }
-  return statusMap[detail.value.status] || { label: detail.value.status, color: 'primary' as const }
-})
+// only the record opened last may fill the log
+let request = 0
 
-const statusOutMap: Record<
-  string,
-  { label: string; color: 'primary' | 'danger' | 'info' | 'warning' }
-> = {
-  on_time: { label: 'Tepat Waktu', color: 'primary' },
-  early_leave: { label: 'Pulang Cepat', color: 'warning' },
-  forgot: { label: 'Lupa Check-out', color: 'danger' },
-}
-
-const statusOutBadge = computed(() => {
-  if (!detail.value?.status_out) return null
-  return statusOutMap[detail.value.status_out] || null
-})
-
-function show(item: IAttendanceDetail) {
+async function show(item: IAttendanceHistoryItem) {
+  const current = ++request
   detail.value = item
   modalVisible.value = true
+  corrections.value = []
+  correctionsError.value = ''
+  correctionsLoading.value = !!(item.corrected_at || item.correction_reason)
+  if (!correctionsLoading.value) return
+
+  try {
+    const list = await attendanceStore.fetchCorrections(item.id)
+    if (current === request) corrections.value = list
+  } catch (error: any) {
+    // without permission for the log, the reason below still tells enough
+    if (current === request && error?.response?.status !== 403) {
+      correctionsError.value = error?.response?.data?.message || 'Gagal memuat riwayat koreksi.'
+    }
+  } finally {
+    if (current === request) correctionsLoading.value = false
+  }
+}
+
+function formatDateTime(timeString: string): string {
+  return new Date(timeString).toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function formatLogTime(timeString: string | null): string {
+  if (!timeString) return '-'
+  // a time on another day than the attendance (night shift) needs its date
+  return formatDateForInput(timeString) === formatDateForInput(detail.value!.date)
+    ? formatTime(timeString)
+    : formatDateTime(timeString)
+}
+
+function changes({ old, new: next }: ICorrectionLog) {
+  const rows: [string, (v: ICorrectionValues) => string][] = [
+    ['Check-in', (v) => formatLogTime(v.time_in)],
+    ['Check-out', (v) => formatLogTime(v.time_out)],
+    ['Status', (v) => getStatusBadge(v.status || '-').label],
+    ['Status keluar', (v) => getStatusOutBadge(v.status_out)?.label || '-'],
+    ['Durasi', (v) => `${Math.floor(v.duration_minutes / 60)}h ${v.duration_minutes % 60}m`],
+    ['Lembur', (v) => `${v.overtime_minutes}m`],
+  ]
+  return rows
+    .map(([label, format]) => ({ label, from: format(old), to: format(next) }))
+    .filter((c) => c.from !== c.to)
 }
 
 function formatDate(dateString: string): string {
@@ -130,6 +144,14 @@ defineExpose({ show })
           <span class="font-medium">{{ detail.time_out ? formatTime(detail.time_out) : '-' }}</span>
         </div>
         <div class="flex items-center gap-2 text-sm">
+          <PhFingerprint class="w-4 h-4 text-gray-500" />
+          <span class="text-gray-600">Metode:</span>
+          <span class="font-medium">
+            Masuk {{ getMethodLabel(detail.method_in) }} · Keluar
+            {{ getMethodLabel(detail.method_out) }}
+          </span>
+        </div>
+        <div class="flex items-center gap-2 text-sm">
           <PhTimer class="w-4 h-4 text-gray-500" />
           <span class="text-gray-600">Durasi:</span>
           <span class="font-medium">{{ detail.duration || '-' }}</span>
@@ -180,17 +202,39 @@ defineExpose({ show })
 
       <!-- Correction Info -->
       <div
-        v-if="detail.correction_reason"
+        v-if="detail.corrected_at || detail.correction_reason"
         class="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg"
       >
         <div class="flex items-center gap-2 mb-1">
           <PhWarning class="w-4 h-4 text-yellow-600" />
-          <span class="text-sm font-medium text-yellow-800">Dikoreksi</span>
+          <span class="text-sm font-medium text-yellow-800">
+            {{ corrections.length ? 'Riwayat Koreksi' : 'Dikoreksi' }}
+          </span>
         </div>
-        <p class="text-sm text-yellow-700">{{ detail.correction_reason }}</p>
-        <p v-if="detail.corrected_at" class="text-xs text-yellow-600 mt-1">
-          {{ formatTime(detail.corrected_at) }}
+        <p v-if="correctionsLoading" role="status" class="text-sm text-yellow-700">
+          Memuat riwayat koreksi...
         </p>
+        <ul v-else-if="corrections.length" class="divide-y divide-yellow-200">
+          <li v-for="log in corrections" :key="log.id" class="py-2 text-sm text-yellow-800">
+            <p class="text-xs text-yellow-700">
+              <span class="font-medium">{{ log.corrected_by_name || '-' }}</span> ·
+              {{ formatDateTime(log.created_at) }}
+            </p>
+            <p class="break-words">Alasan: {{ log.reason }}</p>
+            <p v-for="c in changes(log)" :key="c.label">
+              {{ c.label }}: {{ c.from }} → <span class="font-medium">{{ c.to }}</span>
+            </p>
+          </li>
+        </ul>
+        <template v-else>
+          <p v-if="correctionsError" role="alert" class="text-sm text-red-600 mb-1">
+            {{ correctionsError }}
+          </p>
+          <p class="text-sm text-yellow-700">{{ detail.correction_reason }}</p>
+          <p v-if="detail.corrected_at" class="text-xs text-yellow-600 mt-1">
+            {{ formatTime(detail.corrected_at) }}
+          </p>
+        </template>
       </div>
     </div>
   </UiModal>

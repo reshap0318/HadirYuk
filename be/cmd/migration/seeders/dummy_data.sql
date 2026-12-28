@@ -125,8 +125,8 @@ AND a.end_date < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 2 YEAR);
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO attendances (
     user_id, shift_id, shift_start, shift_end, date, office_id, status, status_out,
-    time_in, lat_in, lng_in, distance_meters,
-    time_out, lat_out, lng_out,
+    time_in, lat_in, lng_in, distance_meters, method_in,
+    time_out, lat_out, lng_out, method_out,
     duration, duration_minutes, overtime_minutes,
     created_at, updated_at
 )
@@ -147,9 +147,11 @@ SELECT
     o.latitude  + (CAST(cal.jitter_in AS SIGNED)  - 3) * 0.00003,
     o.longitude + (CAST(cal.jitter_in AS SIGNED)  - 3) * 0.00003,
     ABS(CAST(cal.jitter_in AS SIGNED) - 3) * 3.3,
+    'gps',
     cal.time_out,
     o.latitude  + (CAST(cal.jitter_out AS SIGNED) - 3) * 0.00003,
     o.longitude + (CAST(cal.jitter_out AS SIGNED) - 3) * 0.00003,
+    IF(cal.time_out IS NULL, '', 'gps'),
     CONCAT(FLOOR(TIMESTAMPDIFF(MINUTE, cal.time_in, cal.time_out) / 60), 'h ',
            MOD(TIMESTAMPDIFF(MINUTE, cal.time_in, cal.time_out), 60), 'm'),
     COALESCE(TIMESTAMPDIFF(MINUTE, cal.time_in, cal.time_out), 0),

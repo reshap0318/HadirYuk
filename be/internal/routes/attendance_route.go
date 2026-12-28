@@ -20,6 +20,7 @@ func RegisterAttendanceRoutes(r *gin.RouterGroup, handlers *handlers.Handlers, a
 		attendance.GET("/history", handlers.AttendanceHistory)
 		attendance.GET("/stats", handlers.AttendanceMonthlyStats)
 		attendance.PUT("/:id/correct", middleware.RequirePermission(acc, "attendance.correct"), handlers.AttendanceCorrect)
+		attendance.GET("/:id/corrections", handlers.AttendanceCorrections)
 		attendance.GET("/late-statistics", middleware.RequirePermission(acc, "late-statistic.view"), handlers.AttendanceLateStats)
 	}
 
@@ -28,5 +29,7 @@ func RegisterAttendanceRoutes(r *gin.RouterGroup, handlers *handlers.Handlers, a
 	{
 		reports.GET("", middleware.RequirePermission(acc, "report.view"), handlers.AttendanceReport)
 		reports.GET("/export", middleware.RequirePermission(acc, "report.export-excel"), handlers.AttendanceReportExport)
+		reports.GET("/export/pdf", middleware.RequirePermission(acc, "report.export-pdf"), handlers.AttendanceReportExportPDF)
+		reports.GET("/departments", middleware.RequirePermission(acc, "report.view"), handlers.AttendanceReportDepartments)
 	}
 }

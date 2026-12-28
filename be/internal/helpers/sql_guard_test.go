@@ -39,3 +39,11 @@ func TestValidateAndPrepareSQL(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateAndPrepareSQLRefusesCorrectionLog(t *testing.T) {
+	for _, q := range []string{"SELECT * FROM attendance_corrections", "SELECT c.reason FROM attendances a, ATTENDANCE_CORRECTIONS c"} {
+		if _, err := ValidateAndPrepareSQL(q, 10); err == nil {
+			t.Errorf("accepted: %s", q)
+		}
+	}
+}
