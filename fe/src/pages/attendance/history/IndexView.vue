@@ -68,6 +68,7 @@ function getStatusOutBadge(statusOut?: string): {
   const map: Record<string, { label: string; color: 'primary' | 'danger' | 'info' | 'warning' }> = {
     on_time: { label: 'Tepat Waktu', color: 'primary' },
     early_leave: { label: 'Pulang Cepat', color: 'warning' },
+    forgot: { label: 'Lupa Check-out', color: 'danger' },
   }
   return map[statusOut] || null
 }

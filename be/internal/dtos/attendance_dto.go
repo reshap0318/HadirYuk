@@ -11,10 +11,14 @@ type AttendanceCheckInRequest struct {
 	Lat   float64 `json:"lat" validate:"required"`
 	Lng   float64 `json:"lng" validate:"required"`
 	Image string  `json:"image" validate:"required"`
+	// Only for a late check-out: "overtime" or "forgot"
+	CheckoutReason string `json:"checkout_reason" validate:"omitempty,oneof=overtime forgot"`
 }
 
 type AttendanceQRCheckInRequest struct {
 	CodeValue string `json:"code_value" validate:"required"`
+	// Only for a late check-out: "overtime" or "forgot"
+	CheckoutReason string `json:"checkout_reason" validate:"omitempty,oneof=overtime forgot"`
 }
 
 type NearestOfficeRequest struct {

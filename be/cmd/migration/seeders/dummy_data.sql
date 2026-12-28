@@ -116,7 +116,7 @@ AND a.end_date < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 2 YEAR);
 -- 7. Attendance history: today + last 29 days, weekdays only, per employee.
 --    Deterministic pattern from (user.id, day offset) so re-runs are stable:
 --      bucket 0-6 (70%) -> present, on-time-ish check-in
---      bucket 7-8 (20%) -> late, check-in past the flexi window
+--      bucket 7-8 (20%) -> late, check-in after the shift start
 --      bucket 9   (10%) -> absent, no row inserted
 --    Today (n=0) only gets a check-in (time_out left NULL) — the HR dashboard
 --    ("today" widgets, recent activity, not-yet-checked-in) reads TODAY's
@@ -124,7 +124,7 @@ AND a.end_date < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 2 YEAR);
 --    a future checkout timestamp.
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO attendances (
-    user_id, shift_id, date, office_id, status, status_out,
+    user_id, shift_id, shift_start, shift_end, date, office_id, status, status_out,
     time_in, lat_in, lng_in, distance_meters,
     time_out, lat_out, lng_out,
     duration, duration_minutes, overtime_minutes,
@@ -133,6 +133,8 @@ INSERT IGNORE INTO attendances (
 SELECT
     u.id,
     s.id,
+    s.start_time,
+    s.end_time,
     cal.att_date,
     o.id,
     CASE WHEN cal.bucket <= 6 THEN 'present' ELSE 'late' END,

@@ -38,7 +38,7 @@ export interface IAttendanceSession {
   time_in?: string // ISO datetime
   time_out?: string // ISO datetime
   status?: 'present' | 'late'
-  status_out?: 'on_time' | 'early_leave'
+  status_out?: 'on_time' | 'early_leave' | 'forgot'
   duration?: string
   overtime_minutes?: number
   distance_meters?: number
@@ -434,6 +434,47 @@ export const useAttendanceStore = defineStore('attendance', () => {
   }
 
   /**
+   * Post a check-out. Long after the shift end the server first wants to know whether it was
+   * overtime or a forgotten check-out. Returns false if the user cancels that question.
+   */
+  async function postCheckOut(url: string, payload: Record<string, unknown>): Promise<boolean> {
+    try {
+      await post<IApiResponse<ICheckOutResponse>>(url, payload)
+      return true
+    } catch (error: any) {
+      const question = error?.response?.data?.errors?.checkout_reason?.[0]
+      if (!question || payload.checkout_reason) throw error
+
+      const answer = await swal.custom({
+        icon: 'question',
+        title: 'Lembur atau lupa check-out?',
+        text: question,
+        confirmButtonText: 'Lembur',
+        denyButtonText: 'Lupa check-out',
+        cancelButtonText: 'Batal',
+        showDenyButton: true,
+        showCancelButton: true,
+        // a stray click or Enter must not cancel or count as overtime
+        allowOutsideClick: false,
+        focusConfirm: false,
+        // on small phones the answers open right under the finger: ignore the second tap of a double tap
+        didOpen: (popup) => {
+          popup.style.pointerEvents = 'none'
+          setTimeout(() => (popup.style.pointerEvents = ''), 800)
+        },
+      })
+      if (!answer.isConfirmed && !answer.isDenied) {
+        swal.info('Check-out Belum Disimpan', 'Ulangi check-out untuk menyelesaikan absensi.')
+        return false
+      }
+      return postCheckOut(url, {
+        ...payload,
+        checkout_reason: answer.isConfirmed ? 'overtime' : 'forgot',
+      })
+    }
+  }
+
+  /**
    * MS-22: Execute the current action (check-in or check-out) based on currentAction
    */
   async function executeAction(lat: number, lng: number, image: string | File): Promise<boolean> {
@@ -466,12 +507,12 @@ export const useAttendanceStore = defineStore('attendance', () => {
         imageUuid = image
       }
 
-      const endpoint = action === 'checkin' ? '/attendance/checkin' : '/attendance/checkout'
-      await post<IApiResponse<ICheckInResponse | ICheckOutResponse>>(endpoint, {
-        lat,
-        lng,
-        image: imageUuid,
-      })
+      const payload = { lat, lng, image: imageUuid }
+      if (action === 'checkin') {
+        await post<IApiResponse<ICheckInResponse>>('/attendance/checkin', payload)
+      } else if (!(await postCheckOut('/attendance/checkout', payload))) {
+        return false
+      }
 
       const actionLabel = action === 'checkin' ? 'Absensi masuk' : 'Absensi keluar'
       swal.success('Berhasil', `${actionLabel} berhasil dicatat.`)
@@ -607,9 +648,7 @@ export const useAttendanceStore = defineStore('attendance', () => {
   async function qrCheckOut(codeValue: string): Promise<boolean> {
     loading.value.CheckOut = true
     try {
-      await post<IApiResponse<ICheckOutResponse>>('/attendance/checkout/qr', {
-        code_value: codeValue,
-      })
+      if (!(await postCheckOut('/attendance/checkout/qr', { code_value: codeValue }))) return false
 
       swal.success('Berhasil', 'Absensi keluar via QR Code berhasil dicatat.')
       await fetchTodayStatus()

@@ -49,7 +49,9 @@ function toRFC3339(datetimeLocal: string): string {
 function show(item: IAttendanceHistoryItem) {
   selectedItem.value = item
   form.value.time_in = item.time_in ? toLocalDatetime(item.time_in) : ''
-  form.value.time_out = item.time_out ? toLocalDatetime(item.time_out) : ''
+  // a forgotten check-out was saved with the time it was sent, not the time the employee left
+  form.value.time_out =
+    item.time_out && item.status_out !== 'forgot' ? toLocalDatetime(item.time_out) : ''
   formError.clear()
   form.value.correction_reason = ''
   v$.value.$reset()

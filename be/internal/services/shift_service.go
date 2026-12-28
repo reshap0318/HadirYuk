@@ -148,7 +148,7 @@ func (s *Services) ShiftGetByID(ctx context.Context, id uint) (*dtos.ShiftDTO, e
 func (s *Services) ShiftUpdate(ctx context.Context, id uint, req dtos.ShiftRequest) (*dtos.ShiftDTO, error) {
 	s.Logger.LogStart("ShiftUpdate", "Updating shift ID: %d", id)
 
-	_, err := s.repo.Shift.FindByID(nil, id)
+	old, err := s.repo.Shift.FindByID(nil, id)
 	if err != nil {
 		s.Logger.LogEndWithError("ShiftUpdate", "Shift not found: %v", err)
 		return nil, helpers.ErrNotFound
@@ -175,6 +175,10 @@ func (s *Services) ShiftUpdate(ctx context.Context, id uint, req dtos.ShiftReque
 
 	var result *models.Shift
 	res, err := s.repo.TxManager.WithinTransactionWithResult(func(tx *gorm.DB) (interface{}, error) {
+		if err := s.repo.Attendance.KeepShiftHours(tx, old); err != nil {
+			return nil, err
+		}
+
 		var err error
 		result, err = s.repo.Shift.UpdateMap(tx, &models.Shift{ID: id}, updates)
 		if err != nil {

@@ -79,6 +79,14 @@ func (r *AttendanceRepository) CloseSession(tx *gorm.DB, id uint, update map[str
 	return &attendance, nil
 }
 
+// KeepShiftHours records the hours of a shift, before they change, on its attendances that have none:
+// rows written by a version without these columns.
+func (r *AttendanceRepository) KeepShiftHours(tx *gorm.DB, shift *models.Shift) error {
+	return r.getDB(tx).Model(&models.Attendance{}).
+		Where("shift_id = ? AND shift_start = ''", shift.ID).
+		UpdateColumns(map[string]interface{}{"shift_start": shift.StartTime, "shift_end": shift.EndTime}).Error
+}
+
 // FindActiveSessionByUserID finds the active session (TimeIn != nil AND TimeOut == nil) for a user across ALL dates.
 func (r *AttendanceRepository) FindActiveSessionByUserID(tx *gorm.DB, userID uint, preloads ...string) (*models.Attendance, error) {
 	db := r.getDB(tx)
@@ -285,7 +293,7 @@ func (r *AttendanceRepository) FindLateTrend(tx *gorm.DB, dateFrom, dateTo *stri
 	err := r.lateQuery(tx, dateFrom, dateTo, userID).
 		Joins("LEFT JOIN shifts ON shifts.id = attendances.shift_id").
 		Select(`date, COUNT(*) AS late_count,
-			COALESCE(SUM(GREATEST(0, TIMESTAMPDIFF(MINUTE, TIMESTAMP(date, shifts.start_time), time_in))), 0) AS total_minutes`).
+			COALESCE(SUM(GREATEST(0, TIMESTAMPDIFF(MINUTE, TIMESTAMP(date, COALESCE(NULLIF(shift_start, ''), shifts.start_time)), time_in))), 0) AS total_minutes`).
 		Group("date").Order("date").Scan(&days).Error
 	return days, err
 }

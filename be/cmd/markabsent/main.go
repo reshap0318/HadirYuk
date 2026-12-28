@@ -132,11 +132,13 @@ func processDate(db *gorm.DB, logger *helpers.Logger, loc *time.Location, now, t
 		}
 
 		record := &models.Attendance{
-			UserID:   assignment.UserID,
-			ShiftID:  assignment.ShiftID,
-			OfficeID: officeID,
-			Date:     startOfDay,
-			Status:   "absent",
+			UserID:     assignment.UserID,
+			ShiftID:    assignment.ShiftID,
+			ShiftStart: assignment.Shift.StartTime,
+			ShiftEnd:   assignment.Shift.EndTime,
+			OfficeID:   officeID,
+			Date:       startOfDay,
+			Status:     "absent",
 		}
 
 		if err := db.Create(record).Error; err != nil {
