@@ -61,12 +61,14 @@ type AttendanceDTO struct {
 	LngIn          *float64   `json:"lng_in"`
 	ImageIn        string     `json:"image_in"`
 	DistanceMeters *float64   `json:"distance_meters"`
+	MethodIn       string     `json:"method_in"`
 
 	// Check-out
 	TimeOut        *time.Time `json:"time_out"`
 	LatOut         *float64   `json:"lat_out"`
 	LngOut         *float64   `json:"lng_out"`
 	ImageOut       string     `json:"image_out"`
+	MethodOut      string     `json:"method_out"`
 	Duration       string     `json:"duration"`
 	OvertimeMinutes int       `json:"overtime_minutes"`
 
@@ -90,6 +92,8 @@ func ToAttendanceDTO(a *models.Attendance) AttendanceDTO {
 		LngIn:          a.LngIn,
 		ImageIn:        helpers.GetFileURL(a.ImageIn),
 		DistanceMeters: a.DistanceMeters,
+		MethodIn:       a.MethodIn,
+		MethodOut:      a.MethodOut,
 		TimeOut:        a.TimeOut,
 		LatOut:         a.LatOut,
 		LngOut:         a.LngOut,
@@ -179,6 +183,17 @@ type AttendanceCorrectRequest struct {
 	TimeIn         *time.Time `json:"time_in" validate:"required"`
 	TimeOut        *time.Time `json:"time_out" validate:"required"`
 	CorrectionReason string   `json:"correction_reason" validate:"required,min=3,max=500"`
+}
+
+// AttendanceCorrectionDTO is one entry of GET /attendance/:id/corrections.
+type AttendanceCorrectionDTO struct {
+	ID              uint                    `json:"id"`
+	CorrectedBy     uint                    `json:"corrected_by"`
+	CorrectedByName string                  `json:"corrected_by_name"`
+	Reason          string                  `json:"reason"`
+	CreatedAt       time.Time               `json:"created_at"`
+	Old             models.AttendanceValues `json:"old"`
+	New             models.AttendanceValues `json:"new"`
 }
 
 // AttendanceReportRequest is the request for GET /attendance/reports.

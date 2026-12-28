@@ -17,6 +17,9 @@ var blacklistedTables = map[string]bool{
 	"permissions":          true,
 }
 
+// The correction log is refused wherever it is named, so a comma join cannot reach it either.
+var correctionTableRegex = regexp.MustCompile(`(?i)\battendance_corrections\b`)
+
 // usersSensitiveColumns are the users columns the AI chat must never see
 // (only id/name are allowed). Checked as whole words rather than proper
 // column parsing.
@@ -51,6 +54,10 @@ func ValidateAndPrepareSQL(sql string, maxRows int) (string, error) {
 	}
 	if forbiddenKeywords.MatchString(trimmed) {
 		return "", fmt.Errorf("query contains a disallowed keyword")
+	}
+
+	if correctionTableRegex.MatchString(trimmed) {
+		return "", fmt.Errorf("access to table %q is not allowed", "attendance_corrections")
 	}
 
 	for _, m := range tableRefRegex.FindAllStringSubmatch(trimmed, -1) {

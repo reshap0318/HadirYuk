@@ -32,7 +32,7 @@ last_modified: 2026-06-15
 | **QR Generator** | qrcode (npm) | Latest | QR code image generation on frontend |
 | **Charts** | Chart.js / ECharts | Latest | Dashboard visualizations |
 | **Export Excel** | xlsx (Go backend) | Latest | Excel export |
-| **Export PDF** | gofpdf (Go backend) | Latest | PDF export |
+| **Export PDF** | go-pdf/fpdf (Go backend) | Latest | PDF export |
 | **Migration** | goose (SQL files) | 3.27 | Database migration |
 
 ## 2. System Architecture
@@ -406,6 +406,10 @@ erDiagram
 
 > **Recorded Shift Hours:** `shift_start`/`shift_end` are copied from the shift when the attendance is created. Lateness, check-out and corrections use them, so editing a shift does not change attendances that already exist.
 
+> **Method:** `method_in`/`method_out` are `gps`, `qr`, `manual` (an HR correction filled an empty time) or empty (unknown or absent).
+
+> **Correction Log:** each correction adds a row to `attendance_corrections` with the values before and after, in the same transaction. Corrections made before this table exist only as `corrected_*` on the attendance.
+
 > **Auto-Detect Shift:** Backend uses `findApplicableShift()` to determine which shift the user should check-in/out based on the current time. No `shift_id` is required from the frontend.
 
 > **Cross-Day Support:** Active sessions are checked across ALL dates (not just today). If a user has an unchecked-out session from a previous day, they must check-out that session before starting a new one.
@@ -488,9 +492,11 @@ erDiagram
 
 | Endpoint | Method | Auth | Permission | Request Payload | Success Response |
 |----------|--------|------|------------|-----------------|------------------|
-| `/api/reports/attendance` | GET | ✅ | `report.view` | `?date_from=...&date_to=...&user=1&department=...&status=...` | `{ "code": 200, "message": "...", "data": [...], "metadata": { "total": 100, ... } }` |
-| `/api/reports/attendance/export/excel` | GET | ✅ | `report.export-excel` | `?date_from=...&date_to=...` | `File download (.xlsx)` |
-| `/api/reports/attendance/export/pdf` | GET | ✅ | `report.export-pdf` | `?date_from=...&date_to=...` | `File download (.pdf)` |
+| `/api/attendance/reports` | GET | ✅ | `report.view` | `?date_from=...&date_to=...&user=1&department=...&status=...` | `{ "code": 200, "message": "...", "data": [...], "metadata": { "total": 100, ... } }` |
+| `/api/attendance/reports/export` | GET | ✅ | `report.export-excel` | same filters | `File download (.xlsx)` |
+| `/api/attendance/reports/export/pdf` | GET | ✅ | `report.export-pdf` | same filters | `File download (.pdf)` |
+| `/api/attendance/reports/departments` | GET | ✅ | `report.view` | - | `{ "data": ["Finance", "IT"] }` |
+| `/api/attendance/:id/corrections` | GET | ✅ | owner or `attendance.view-all` | - | `{ "data": [{ "id", "corrected_by", "corrected_by_name", "reason", "created_at", "old": {...}, "new": {...} }] }` |
 
 ### §4.10 Profile Endpoints
 

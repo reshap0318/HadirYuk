@@ -554,7 +554,7 @@ last_modified: 2026-06-15
 - **Priority:** P0
 - **Estimated Effort:** 2h
 - **Status:** [x]
-- **Note:** Model includes: `ShiftID`, `OfficeID`, `DistanceMeters`, `OvertimeMinutes`, `ImageIn`/`ImageOut` (file paths). Unique constraint: `(user_id, date, shift_id)` for multi-session support. Fields `check_in_method`, `check_out_method`, `qr_code_id`, correction fields NOT included (future implementation)
+- **Note:** Model includes: `ShiftID`, `OfficeID`, `DistanceMeters`, `OvertimeMinutes`, `ImageIn`/`ImageOut` (file paths). Unique constraint: `(user_id, date, shift_id)` for multi-session support. Methods are in `method_in`/`method_out`, the correction log in `attendance_corrections`. `qr_code_id` NOT included (future implementation)
 - **FSD Ref:**
   - §2.2 Attendance (Absensi) — Functional Requirements
 - **TDD Ref:**
@@ -822,7 +822,7 @@ last_modified: 2026-06-15
   - §2.10.1 Functional Requirements — Attendance Report
   - §3.15 User Interaction — Attendance History
 - **TDD Ref:**
-  - GET /api/reports/attendance
+  - GET /api/attendance/reports
 
 ### T-077: Backend — Export to Excel (.xlsx)
 
@@ -833,7 +833,7 @@ last_modified: 2026-06-15
 - **FSD Ref:**
   - §2.10.2 Functional Requirements — Export to Excel
 - **TDD Ref:**
-  - GET /api/reports/attendance/export/excel
+  - GET /api/attendance/reports/export
 
 ### T-078: Backend — Export to PDF
 
@@ -844,7 +844,7 @@ last_modified: 2026-06-15
 - **FSD Ref:**
   - §2.10.3 Functional Requirements — Export to PDF
 - **TDD Ref:**
-  - GET /api/reports/attendance/export/pdf
+  - GET /api/attendance/reports/export/pdf
 
 ### T-079: Frontend — Report Page (Filters, Table, Export Buttons)
 
@@ -856,9 +856,9 @@ last_modified: 2026-06-15
   - §2.10 Reporting — Functional Requirements
   - §3.15 User Interaction — Attendance History
 - **TDD Ref:**
-  - GET /api/reports/attendance
-  - GET /api/reports/attendance/export/excel
-  - GET /api/reports/attendance/export/pdf
+  - GET /api/attendance/reports
+  - GET /api/attendance/reports/export
+  - GET /api/attendance/reports/export/pdf
 
 ### T-083: Backend — Attendance History with user_id=all Filter
 

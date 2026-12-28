@@ -6,6 +6,7 @@ import (
 
 	"github.com/reshap0318/hadirYuk/internal/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type AttendanceRepository struct {
@@ -57,6 +58,42 @@ func (r *AttendanceRepository) FindByIDWithShift(tx *gorm.DB, id uint) (*models.
 		return nil, err
 	}
 	return &attendance, nil
+}
+
+// FindForUpdate reads an attendance and locks its row until tx ends.
+func (r *AttendanceRepository) FindForUpdate(tx *gorm.DB, id uint) (*models.Attendance, error) {
+	var attendance models.Attendance
+	if err := r.getDB(tx).Clauses(clause.Locking{Strength: "UPDATE"}).First(&attendance, id).Error; err != nil {
+		return nil, err
+	}
+	return &attendance, nil
+}
+
+// CreateCorrection adds an entry to the correction log.
+func (r *AttendanceRepository) CreateCorrection(tx *gorm.DB, correction *models.AttendanceCorrection) error {
+	return r.getDB(tx).Create(correction).Error
+}
+
+// FindCorrections lists the corrections of an attendance, newest first, with who made them.
+func (r *AttendanceRepository) FindCorrections(tx *gorm.DB, attendanceID uint) ([]models.AttendanceCorrection, error) {
+	var corrections []models.AttendanceCorrection
+	err := r.getDB(tx).
+		Preload("Corrector", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
+		Where("attendance_id = ?", attendanceID).
+		Order("created_at DESC, id DESC").
+		Find(&corrections).Error
+	return corrections, err
+}
+
+// FindDepartments lists the departments of the users that are not deleted.
+func (r *AttendanceRepository) FindDepartments(tx *gorm.DB) ([]string, error) {
+	departments := []string{}
+	err := r.getDB(tx).Model(&models.UserProfile{}).
+		Joins("JOIN users ON users.id = user_profiles.user_id AND users.deleted_at IS NULL").
+		Where("TRIM(department) <> ''").
+		Distinct("department").Order("department").
+		Pluck("department", &departments).Error
+	return departments, err
 }
 
 // CloseSession saves a check-out only while the session is still open, so that of two check-outs

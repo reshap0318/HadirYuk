@@ -202,7 +202,9 @@ func closeOutStaleCheckins(db *gorm.DB, logger *helpers.Logger, rng *rand.Rand, 
 		}
 
 		err := db.Model(&models.Attendance{}).Where("id = ?", rec.ID).Updates(map[string]interface{}{
-			"time_out":         timeOut,
+			"time_out": timeOut,
+			// no location is saved, which is what a QR check-out looks like
+			"method_out":       models.MethodQR,
 			"status_out":       statusOut,
 			"duration":         duration,
 			"duration_minutes": durationMinutes,
@@ -262,6 +264,7 @@ func buildRecord(rng *rand.Rand, userID, shiftID uint, office models.OfficeLocat
 		TimeIn:         &timeIn,
 		LatIn:          &latIn,
 		LngIn:          &lngIn,
+		MethodIn:       models.MethodGPS,
 		DistanceMeters: &distance,
 	}, roll
 }
