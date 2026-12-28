@@ -27,14 +27,12 @@ const rules = computed(() => ({
 
 const v$ = useVuelidate(rules, formData)
 const isLoading = ref(false)
-const token = ref('')
+// After the #, so that it is not sent to the server and logged there. Computed, because another link
+// opened in this tab only changes the part after the #.
+const token = computed(() => new URLSearchParams(route.hash.slice(1)).get('token'))
 
 onMounted(() => {
-  // after the #, so that it is not sent to the server and logged there
-  const linkToken = new URLSearchParams(route.hash.slice(1)).get('token')
-  if (linkToken) {
-    token.value = linkToken
-  } else {
+  if (!token.value) {
     swal.error('Token tidak valid', 'Token reset password tidak ditemukan di URL.')
     router.push('/login')
   }
@@ -52,8 +50,13 @@ async function handleResetPassword() {
   isLoading.value = true
   try {
     await authStore.resetPassword(token.value, formData.value.password)
-    await authStore.logout() // a login in this browser has ended with the reset
-    swal.success('Berhasil', 'Kata sandi Anda telah berhasil diubah. Silakan login kembali.')
+    // The reset has ended this browser's login, unless it is someone else's: HR can open an employee's link.
+    if (authStore.token) {
+      await authStore.refreshAvatar().catch((error) => {
+        if (error?.response?.status === 401) return authStore.logout()
+      })
+    }
+    swal.success('Berhasil', 'Kata sandi berhasil diubah.')
     router.push('/login')
   } catch (error: any) {
     const message = error?.response?.data?.message || 'Gagal mengubah kata sandi.'

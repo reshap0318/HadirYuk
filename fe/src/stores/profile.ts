@@ -131,14 +131,10 @@ export const useProfileStore = defineStore('profile', () => {
         form.phone = profile.value.phone ?? ''
         form.department = profile.value.department ?? ''
         form.position = profile.value.position ?? ''
-        authStore.setUser({
-          id: profile.value.id,
+        authStore.updateUser({
           name: profile.value.name,
           email: profile.value.email,
           avatar: profile.value.avatar,
-          created_at: profile.value.created_at,
-          roles: authStore.user?.roles ?? [],
-          permissions: authStore.user?.permissions ?? [],
         })
       }
 

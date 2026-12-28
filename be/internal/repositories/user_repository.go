@@ -33,10 +33,10 @@ func (r *UserRepository) FindByEmail(email string) (*models.User, error) {
 	return &users[0], nil
 }
 
-// ReplacePassword stores a new password if the user still has the one that was read, otherwise it returns
+// ReplacePassword stores a new password if the user still has the password and email that were read, otherwise it returns
 // gorm.ErrRecordNotFound: a change made in the meantime, for example by HR, must not be overwritten.
 func (r *UserRepository) ReplacePassword(tx *gorm.DB, user *models.User, hashedPassword string) error {
-	result := tx.Model(&models.User{}).Where("id = ? AND password = ?", user.ID, user.Password).Update("password", hashedPassword)
+	result := tx.Model(&models.User{}).Where("id = ? AND password = ? AND email = ?", user.ID, user.Password, user.Email).Update("password", hashedPassword)
 	if result.Error == nil && result.RowsAffected == 0 {
 		return gorm.ErrRecordNotFound
 	}
