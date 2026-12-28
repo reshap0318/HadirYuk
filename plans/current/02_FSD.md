@@ -88,14 +88,15 @@ HadirYuk
   - Sistem validasi kredensial
   - Jika valid, generate JWT token (access + refresh)
   - Jika invalid, return error message
-  - Rate limiting: max 5 attempts per 15 menit
+  - Rate limiting login gagal per 15 menit: 5 kali per email + alamat, 15 kali per email + jaringan IPv6 (/48), 30 kali per email dari semua alamat. Alamat yang baru-baru ini berhasil login ke email itu hanya kena batas pertama
+  - Paling banyak 20 sesi per user; login berikutnya mengakhiri sesi yang paling lama
 - **Post-condition:** User mendapat token dan redirect ke dashboard sesuai role
 
 #### §2.1.2 Logout
 
 - **Pre-condition:** User sudah login
 - **Business Logic:**
-  - Invalidate JWT token
+  - Akhiri sesi di perangkat ini (perangkat lain tetap login), juga bila access token sudah kedaluwarsa
   - Clear session di client
 - **Post-condition:** User kembali ke halaman login
 
@@ -119,6 +120,7 @@ HadirYuk
   - Validasi new password memenuhi kriteria
   - Hash dan simpan password baru
   - Mark token sebagai used
+  - Akhiri semua sesi user
 - **Post-condition:** Password berhasil diubah, token marked as used
 
 #### §2.1.6 Token Refresh
@@ -127,7 +129,7 @@ HadirYuk
 - **Business Logic:**
   - Access token expired (setelah 24 jam)
   - Frontend otomatis call POST /api/v1/auth/refresh dengan refresh token
-  - Sistem validasi refresh token: cek expiry, cek user status
+  - Sistem validasi refresh token: cek tipe token, expiry, dan sesi (access token ditolak)
   - Jika valid: generate new access token, return response
   - Jika invalid: return 401, frontend redirect ke login
 - **Post-condition:** User mendapat access token baru tanpa perlu login ulang
@@ -789,8 +791,8 @@ flowchart TD
 | Trigger                           | Error Message                                        | System Resolution               |
 | --------------------------------- | ---------------------------------------------------- | ------------------------------- |
 | Invalid email/password saat login | "Email atau password salah"                          | Tidak ada aksi, user bisa retry |
-| Rate limit login exceeded         | "Terlalu banyak percobaan. Coba lagi dalam 15 menit" | Block login selama 15 menit     |
-| Session expired                   | "Session expired. Silakan login ulang"               | Redirect ke login               |
+| Rate limit login exceeded         | "Terlalu banyak percobaan login. Coba lagi dalam N menit." | Block login sampai 15 menit sejak percobaan pertama |
+| Session expired                   | "Sesi Anda sudah berakhir. Silakan login kembali."   | Redirect ke login               |
 | Reset token expired               | "Link reset sudah expired. Request ulang"            | Redirect ke forgot password     |
 | Reset token invalid               | "Token tidak valid"                                  | Redirect ke forgot password     |
 | Reset token already used          | "Token sudah digunakan"                              | Redirect ke login               |

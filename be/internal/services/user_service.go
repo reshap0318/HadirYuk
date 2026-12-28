@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
 	"github.com/reshap0318/hadirYuk/internal/dtos"
@@ -26,7 +25,7 @@ func (s *Services) UserCreate(ctx context.Context, req dtos.UserCreateRequest) (
 		return nil, &helpers.FieldError{Field: "email", Message: "user already exists"}
 	}
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hashedPassword, err := helpers.HashString(req.Password)
 	if err != nil {
 		s.Logger.LogEndWithError("UserCreate", "Failed to hash password: %v", err)
 		return nil, err
@@ -44,7 +43,7 @@ func (s *Services) UserCreate(ctx context.Context, req dtos.UserCreateRequest) (
 	user := &models.User{
 		Email:    req.Email,
 		Name:     req.Name,
-		Password: string(hashedPassword),
+		Password: hashedPassword,
 		Avatar:   avatarPath,
 		Profile: &models.UserProfile{
 			Department: req.Department,
@@ -197,12 +196,12 @@ func (s *Services) UserUpdate(ctx context.Context, id uint, req dtos.UserUpdateR
 	}
 
 	if req.Password != "" {
-		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+		hashedPassword, err := helpers.HashString(req.Password)
 		if err != nil {
 			s.Logger.LogEndWithError("UserUpdate", "Failed to hash password: %v", err)
 			return nil, err
 		}
-		updates["password"] = string(hashedPassword)
+		updates["password"] = hashedPassword
 	}
 
 	if req.Avatar != "" {
@@ -232,6 +231,12 @@ func (s *Services) UserUpdate(ctx context.Context, id uint, req dtos.UserUpdateR
 		result, err := s.repo.User.UpdateMap(tx, &models.User{ID: id}, updates)
 		if err != nil {
 			return nil, err
+		}
+
+		if req.Password != "" {
+			if err := s.repo.UserSession.DeleteByUser(tx, id); err != nil {
+				return nil, err
+			}
 		}
 
 		if len(profileUpdates) > 0 {
@@ -292,8 +297,10 @@ func (s *Services) UserDelete(ctx context.Context, id uint) error {
 		if err := tx.Model(&user).Association("Roles").Clear(); err != nil {
 			return err
 		}
-		_, err := s.repo.User.Delete(tx, id)
-		return err
+		if _, err := s.repo.User.Delete(tx, id); err != nil {
+			return err
+		}
+		return s.repo.UserSession.DeleteByUser(tx, id)
 	}); err != nil {
 		s.Logger.LogEndWithError("UserDelete", "Failed to delete user: %v", err)
 		return err

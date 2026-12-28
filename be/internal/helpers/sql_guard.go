@@ -10,6 +10,7 @@ import (
 // business relevance for a CS chatbot, or contain sensitive tokens.
 var blacklistedTables = map[string]bool{
 	"password_resets":      true,
+	"user_sessions":        true,
 	"role_has_permissions": true,
 	"user_has_roles":       true,
 	"roles":                true,

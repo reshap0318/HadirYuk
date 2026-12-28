@@ -161,7 +161,9 @@ export const useProfileStore = defineStore('profile', () => {
 
       changePasswordForm.new_password = ''
 
-      swal.success('Berhasil', 'Password berhasil diubah.')
+      // The server has ended every session of this user, this one included.
+      await useAuthStore().logout()
+      swal.success('Berhasil', 'Password berhasil diubah. Silakan login kembali.')
     } finally {
       loading.value.ChangePassword = false
     }

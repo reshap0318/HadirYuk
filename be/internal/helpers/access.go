@@ -118,6 +118,13 @@ func (a *Access) HasRole(ctx context.Context, role string) bool {
 	return data.roles[role]
 }
 
+// InvalidateAll clears the cached access data of all users, after a role or permission changed.
+func (a *Access) InvalidateAll() {
+	a.mu.Lock()
+	clear(a.cache)
+	a.mu.Unlock()
+}
+
 // Invalidate clears the cached access data for a user.
 func (a *Access) Invalidate(userID uint) {
 	a.mu.Lock()

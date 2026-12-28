@@ -179,6 +179,7 @@ Jika `d <= office.radius_meters`, maka user dianggap dalam area kantor.
 | `UserHasRole` | `user_has_roles` | No | user_id, role_id (composite PK) |
 | `RoleHasPermission` | `role_has_permissions` | No | role_id, permission_id (composite PK) |
 | `PasswordReset` | `password_resets` | Yes | id, email, token (unique), expires_at, used |
+| `UserSession` | `user_sessions` | No | id, user_id, expires_at (one row per login) |
 | `Notification` | `notifications` | Yes | id, user_id, type, title, message, data (JSON), read_at |
 
 ### New HadirYuk Models (to be implemented)
@@ -375,7 +376,7 @@ erDiagram
 | Endpoint | Method | Auth | Permission | Request Payload | Success Response |
 |----------|--------|------|------------|-----------------|------------------|
 | `/api/auth/login` | POST | ❌ | - | `{ "email": "string", "password": "string" }` | `{ "code": 200, "message": "...", "data": { "token": "...", "refresh_token": "...", "user": { "id": 1, "name": "...", "email": "...", "roles": ["..."] } } }` |
-| `/api/auth/logout` | POST | ✅ | - | `{}` | `{ "code": 200, "message": "Logged out successfully" }` |
+| `/api/auth/logout` | POST | ❌ | - | `{ "refresh_token": "string" }`, or no body and a bearer access token | `{ "code": 200, "message": "Logout successful" }` |
 | `/api/auth/refresh` | POST | ❌ | - | `{ "refresh_token": "string" }` | `{ "code": 200, "message": "...", "data": { "token": "..." } }` |
 | `/api/auth/forgot-password` | POST | ❌ | - | `{ "email": "string" }` | `{ "code": 200, "message": "Reset link sent to email" }` |
 | `/api/auth/reset-password` | POST | ❌ | - | `{ "token": "string", "new_password": "string" }` | `{ "code": 200, "message": "Password reset successfully" }` |
@@ -516,7 +517,7 @@ erDiagram
 |----------|--------|------|------------|-----------------|------------------|
 | `/health` | GET | ❌ | - | - | `{ "code": 200, "message": "OK", "data": { "status": "healthy", "components": {...} } }` |
 | `/.well-known/jwks.json` | GET | ❌ | - | - | JWKS public key response |
-| `/api/upload` | POST | ✅ | baseline | `multipart/form-data: { "file": file }` | `{ "code": 200, "message": "File uploaded successfully", "data": { "uuid": "uuid-string", "url": "/storage/uploads/..." } }` |
+| `/api/upload` | POST | ✅ | baseline | `multipart/form-data: { "file": file }` | `{ "code": 200, "message": "File uploaded successfully", "data": { "uuid": "uuid-string", "url": "<APP_URL>/storage/public/tmp/...?expires=...&signature=..." } }` |
 
 ### §4.13 Face Recognition Endpoints (Optional / Could Have)
 
@@ -642,24 +643,26 @@ Key Management:
 Access Token:
 - Algorithm: RS256
 - Expiry: 24 hours (configurable via JWT_EXPIRY_HOURS)
-- Payload: { user_id, email, iat, exp }
+- Payload: { user_id, email, sid, typ: "access", iat, exp }
 - Header: { alg: "RS256", kid: "..." }
 
 Refresh Token:
 - Algorithm: RS256
 - Expiry: 168 hours (7 days)
-- Payload: { user_id, email, iat, exp }
+- Payload: { user_id, email, sid, typ: "refresh", iat, exp }
 
 Session Validation:
-- L1: Redis cache (session:{userID}) with TTL = JWT expiry
-- L2: Database user lookup (status check)
-- No token blacklist — session invalidation via Redis cache deletion on logout
+- One row in user_sessions per login; its id is the "sid" claim of both tokens
+- Every request checks typ, and that the session exists, belongs to the user and is not expired (MySQL, not Redis)
+- Refresh accepts only a refresh token and extends the session by JWT_REFRESH_EXPIRATION
+- Logout deletes this session; password change, admin password change, reset and user deletion delete all of the user's
+- A user keeps the 20 newest sessions; a login deletes older ones. Expired rows are deleted daily by `/cleartmp`. If the check itself fails the answer is 500, not 401
 ```
 
 ### Password Policy
 
 - Minimum 6 characters
-- Bcrypt cost factor: 12
+- Bcrypt cost factor: 10 (`helpers.PasswordCost`, the same everywhere)
 - Default password generated for new employees (sent via email or shown once)
 
 ### Data Encryption
@@ -672,7 +675,10 @@ Session Validation:
 ### API Security
 
 - CORS: configurable origins via `CORS_ALLOWED_ORIGINS`
-- Rate limiting: token bucket (in-memory), configurable via `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW`
+- Rate limiting: fixed window per address (in-memory; an IPv6 /64 counts as one address), configurable via `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW`; `/storage/public` is not counted
+- Visitor address: gin `ClientIP()` with `TRUSTED_PROXIES`; empty trusts nobody and logs a warning at start
+- Failed logins: 5 per email + address, 15 per email + IPv6 /48 and 30 per email within 15 minutes (in-memory), then 429; an address that logged in to the email within 30 days has only the first limit; unknown emails behave the same
+- Stored files: `/storage/public/*` needs a link signed by `helpers.GetFileURL` (HMAC-SHA256 over path and expiry, key derived from `QR_SECRET_KEY`), valid for 8 to 12 hours; otherwise 403. Store the path, never the link. The Content-Type follows the image extension, never the content; uploads must contain a JPEG, PNG, GIF or WebP image
 - Input validation: go-playground/validator with JSON tag names
 - SQL injection prevention: GORM parameterized queries
 - Permission middleware: per-endpoint permission checks via `RequirePermission(acc, "permission.name")`
@@ -694,6 +700,8 @@ Connection Pool:
 | permissions | name | UNIQUE |
 | roles | name | UNIQUE |
 | password_resets | token | UNIQUE |
+| user_sessions | user_id | BTREE |
+| user_sessions | expires_at | BTREE |
 | attendances | user_id + date + shift_id | COMPOSITE UNIQUE (idx_user_date_shift) |
 | attendances | date | BTREE |
 | attendances | user_id | BTREE |
@@ -745,7 +753,7 @@ SMTP_FROM=HadirYuk <noreply@hadiryuk.com>
 CORS_ALLOWED_ORIGINS=http://localhost:5173
 
 # Rate Limiting
-RATE_LIMIT_REQUESTS=100
+RATE_LIMIT_REQUESTS=300
 RATE_LIMIT_WINDOW=60
 
 # Face Recognition (OPTIONAL — not required for core check-in)

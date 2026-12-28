@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
@@ -33,26 +32,29 @@ func main() {
 
 	r := gin.Default()
 
-	if trustedProxies != "" {
-		if err := r.SetTrustedProxies(strings.Split(trustedProxies, ",")); err != nil {
-			log.Printf("Warning: failed to set trusted proxies: %v", err)
-		}
+	if err := middleware.TrustProxies(r, trustedProxies); err != nil {
+		log.Fatalf("Invalid TRUSTED_PROXIES: %v", err)
+	}
+	if trustedProxies == "" {
+		log.Println("Warning: TRUSTED_PROXIES not set, behind a proxy all visitors share one rate limit")
+	}
+	if helpers.GetEnv("QR_SECRET_KEY", "") == "" {
+		log.Println("Warning: QR_SECRET_KEY not set, photos cannot be opened")
 	}
 
-	r.Use(middleware.RateLimit(container.RateLimiter))
 	r.Use(middleware.CORS(allowedOrigins))
+	routes.RegisterStorageRoutes(r) // before the rate limit: one page can show dozens of photos
+	r.Use(middleware.RateLimit(container.RateLimiter))
 
 	apiGroup := r.Group("/api")
 	{
 		routes.RegisterSystemRoutes(r, container.Handlers)
-		routes.RegisterStorageRoutes(r)
 		routes.RegisterAuthRoutes(apiGroup, container.Handlers)
 	}
 
 	protected := apiGroup.Group("")
 	protected.Use(middleware.JWTAuth(container.Services))
 	{
-		routes.RegisterAuthProtectedRoutes(protected, container.Handlers)
 		routes.RegisterPermissionRoutes(protected, container.Handlers, container.Access)
 		routes.RegisterRoleRoutes(protected, container.Handlers, container.Access)
 		routes.RegisterUserRoutes(protected, container.Handlers, container.Access)

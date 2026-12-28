@@ -105,8 +105,12 @@ api.interceptors.response.use(
         break
 
       case 401:
-        if (!config?.hideError401) {
-          if (!isHandling401) {
+        // A late answer to a request from before a logout must not end the session that is open now.
+        if (
+          !config?.hideError401 &&
+          config?.headers?.Authorization === `Bearer ${useAuthStore().token}`
+        ) {
+          if (!isHandling401 && !useAuthStore().reloadIfReplaced()) {
             isHandling401 = true
             swal
               .error('Unauthorized', message || 'Session expired. Please login again.')
@@ -152,7 +156,7 @@ api.interceptors.response.use(
         if (!config?.hideError429) {
           swal.error(
             'Too Many Requests',
-            'You are making too many requests. Please wait a moment and try again.',
+            message || 'You are making too many requests. Please wait a moment and try again.',
           )
         }
         break

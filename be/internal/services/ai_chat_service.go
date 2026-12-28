@@ -40,7 +40,7 @@ const aiChatSchemaContext = `Skema yang boleh diakses:
 - user_shift_assignments(id, user_id, shift_id, date)
 - users(id, name) -- HANYA kolom id dan name, kolom lain (password, email, avatar) TIDAK BOLEH diakses
 - user_profiles(id, user_id, ...)
-Tabel password_resets, roles, permissions, role_has_permissions, user_has_roles TIDAK BOLEH diakses.`
+Tabel password_resets, user_sessions, roles, permissions, role_has_permissions, user_has_roles TIDAK BOLEH diakses.`
 
 // AiChatMessage handles one chat turn: rate limit -> generate_query -> SQL guard -> execute -> format answer.
 func (s *Services) AiChatMessage(ctx context.Context, userID uint, message string) (string, error) {

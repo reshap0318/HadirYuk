@@ -1,10 +1,16 @@
 package helpers
 
 import (
+	"crypto/hmac"
+	"encoding/hex"
 	"fmt"
 	"io"
+	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,21 +18,29 @@ import (
 	"github.com/google/uuid"
 )
 
-var defaultAllowedExts = map[string]bool{
-	".jpg":  true,
-	".jpeg": true,
-	".png":  true,
-	".gif":  true,
-	".webp": true,
-	".jfif": true,
+// imageTypes lists the extensions that may be uploaded, and the Content-Type each is served as.
+var imageTypes = map[string]string{
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".jfif": "image/jpeg",
+	".png":  "image/png",
+	".gif":  "image/gif",
+	".webp": "image/webp",
+}
+
+// FileContentType tells the type of a stored file by its extension only: the content comes from a user.
+func FileContentType(name string) string {
+	if t, ok := imageTypes[strings.ToLower(filepath.Ext(name))]; ok {
+		return t
+	}
+	return "application/octet-stream"
 }
 
 const defaultMaxSizeMB = 5
 
 type SaveFileOptions struct {
-	AllowedExts []string
-	MaxSizeMB   int
-	CustomName  string
+	MaxSizeMB  int
+	CustomName string
 }
 
 func SaveUploadedFileWithOpts(c *gin.Context, fieldName string, uploadDir string, opts *SaveFileOptions) (string, error) {
@@ -36,19 +50,9 @@ func SaveUploadedFileWithOpts(c *gin.Context, fieldName string, uploadDir string
 	}
 	defer file.Close()
 
-	allowedExts := defaultAllowedExts
 	maxSize := int64(defaultMaxSizeMB) * 1024 * 1024
-
-	if opts != nil {
-		if len(opts.AllowedExts) > 0 {
-			allowedExts = make(map[string]bool)
-			for _, ext := range opts.AllowedExts {
-				allowedExts[strings.ToLower(ext)] = true
-			}
-		}
-		if opts.MaxSizeMB > 0 {
-			maxSize = int64(opts.MaxSizeMB) * 1024 * 1024
-		}
+	if opts != nil && opts.MaxSizeMB > 0 {
+		maxSize = int64(opts.MaxSizeMB) * 1024 * 1024
 	}
 
 	if header.Size > maxSize {
@@ -56,8 +60,21 @@ func SaveUploadedFileWithOpts(c *gin.Context, fieldName string, uploadDir string
 	}
 
 	ext := strings.ToLower(filepath.Ext(header.Filename))
-	if !allowedExts[ext] {
+	if _, ok := imageTypes[ext]; !ok {
 		return "", fmt.Errorf("file type %s is not allowed", ext)
+	}
+
+	// Any of the image types will do: phones often save a photo under another image extension.
+	head := make([]byte, 512)
+	n, err := io.ReadFull(file, head)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return "", fmt.Errorf("failed to read file: %w", err)
+	}
+	if !slices.Contains(slices.Collect(maps.Values(imageTypes)), http.DetectContentType(head[:n])) {
+		return "", &CustomError{Message: "File harus berupa gambar JPG, PNG, GIF, atau WebP"}
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", fmt.Errorf("failed to read file: %w", err)
 	}
 
 	if err := os.MkdirAll(uploadDir, os.ModePerm); err != nil {
@@ -105,13 +122,45 @@ func DeleteFile(filePath string) error {
 	return os.Remove(filePath)
 }
 
+// A file link works for 8 to 12 hours: a page opened in the morning lasts the working day, and because the expiry
+// moves only every 4 hours, the browser can cache the photo in between.
+const (
+	fileURLStep     = 4 * time.Hour
+	fileURLLifetime = 12 * time.Hour
+)
+
+// GetFileURL returns a signed link to a stored file. Never store it: keep the path and sign again on every response.
 func GetFileURL(path string) string {
 	if path == "" {
 		return ""
 	}
 	baseURL := GetEnv("APP_URL", "http://localhost:8080")
 	normalizedPath := strings.ReplaceAll(path, "\\", "/")
-	return fmt.Sprintf("%s/%s", strings.TrimRight(baseURL, "/"), normalizedPath)
+	expires := nowFunc().Truncate(fileURLStep).Add(fileURLLifetime).Unix()
+	return fmt.Sprintf("%s/%s?expires=%d&signature=%s",
+		strings.TrimRight(baseURL, "/"), normalizedPath, expires, signFilePath(normalizedPath, expires))
+}
+
+// signFilePath returns "" without QR_SECRET_KEY. The key is derived so that a QR code signature is never a file signature.
+func signFilePath(path string, expires int64) string {
+	secret := GetEnv("QR_SECRET_KEY", "")
+	if secret == "" {
+		return ""
+	}
+	key := hmacSHA256([]byte(secret), "hadiryuk/file-url/v1")
+	return hex.EncodeToString(hmacSHA256(key, fmt.Sprintf("%s\n%d", path, expires)))
+}
+
+// CheckFileURL reports whether the signature belongs to the path and is not expired, and until when it is valid.
+func CheckFileURL(path, expires, signature string) (time.Time, bool) {
+	unix, err := strconv.ParseInt(expires, 10, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	want := signFilePath(path, unix)
+	validUntil := time.Unix(unix, 0)
+	ok := want != "" && hmac.Equal([]byte(want), []byte(signature)) && nowFunc().Before(validUntil)
+	return validUntil, ok
 }
 
 // findByUUID returns the path of the file in dir whose name is the given upload UUID.

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,15 +12,24 @@ import (
 	"github.com/reshap0318/hadirYuk/internal/helpers"
 )
 
+// TrustProxies sets the proxies (comma-separated addresses or CIDRs) whose X-Forwarded-For counts.
+// Gin trusts everybody until this is called, so call it for an empty list too: that trusts nobody.
+func TrustProxies(r *gin.Engine, list string) error {
+	var proxies []string
+	for _, p := range strings.Split(list, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			proxies = append(proxies, p)
+		}
+	}
+	return r.SetTrustedProxies(proxies)
+}
+
 // RateLimit returns a rate limiting middleware that applies globally.
 // It sets rate limit headers on all responses and returns 429 when limit exceeded.
 func RateLimit(limiter *helpers.RateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Get client IP (handle proxied requests)
-		ip := getClientIP(c)
-
 		// Check rate limit
-		info := limiter.Allow(ip)
+		info := limiter.Allow(helpers.ClientAddr(c))
 
 		// Set rate limit headers on ALL responses
 		c.Header("X-RateLimit-Remaining", strconv.Itoa(info.Remaining))
@@ -33,38 +43,12 @@ func RateLimit(limiter *helpers.RateLimiter) gin.HandlerFunc {
 			}
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
 
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"error": "Rate limit exceeded. Please try again later.",
-			})
+			helpers.ErrorResponse(c, http.StatusTooManyRequests,
+				fmt.Sprintf("Terlalu banyak permintaan. Coba lagi dalam %d detik.", retryAfter))
+			c.Abort()
 			return
 		}
 
 		c.Next()
 	}
-}
-
-// getClientIP extracts the real client IP from the request,
-// considering X-Forwarded-For and X-Real-IP headers for proxied requests.
-func getClientIP(c *gin.Context) string {
-	// Check X-Forwarded-For header (can contain multiple IPs)
-	xff := c.GetHeader("X-Forwarded-For")
-	if xff != "" {
-		// Take the first IP (original client)
-		ips := strings.Split(xff, ",")
-		if len(ips) > 0 {
-			ip := strings.TrimSpace(ips[0])
-			if ip != "" {
-				return ip
-			}
-		}
-	}
-
-	// Check X-Real-IP header
-	xri := c.GetHeader("X-Real-IP")
-	if xri != "" {
-		return strings.TrimSpace(xri)
-	}
-
-	// Fallback to RemoteAddr
-	return c.ClientIP()
 }

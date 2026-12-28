@@ -12,15 +12,8 @@ func RegisterAuthRoutes(r *gin.RouterGroup, handlers *handlers.Handlers) {
 	{
 		auth.POST("/login", handlers.AuthLogin)
 		auth.POST("/refresh", handlers.AuthRefreshToken)
+		auth.POST("/logout", handlers.AuthLogout) // public: it must also work once the access token has expired
 		auth.POST("/forgot-password", handlers.AuthForgetPassword)
 		auth.POST("/reset-password", handlers.AuthResetPassword)
-	}
-}
-
-// RegisterAuthProtectedRoutes registers protected authentication routes.
-func RegisterAuthProtectedRoutes(r *gin.RouterGroup, handlers *handlers.Handlers) {
-	auth := r.Group("/auth")
-	{
-		auth.POST("/logout", handlers.AuthLogout)
 	}
 }

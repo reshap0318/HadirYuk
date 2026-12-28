@@ -7,10 +7,18 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/joho/godotenv"
+
+	"github.com/reshap0318/hadirYuk/internal/database"
 	"github.com/reshap0318/hadirYuk/internal/helpers"
+	"github.com/reshap0318/hadirYuk/internal/repositories"
 )
 
 func main() {
+	if err := godotenv.Load(); err != nil {
+		log.Println("No .env file found, using environment variables")
+	}
+
 	dir := flag.String("dir", helpers.GetEnv("TMP_DIR", "storage/public/tmp"), "Directory to clean")
 	age := flag.Int("age", 24, "Delete files older than this many hours")
 	dryRun := flag.Bool("dry-run", false, "Print files that would be deleted without deleting")
@@ -76,8 +84,31 @@ func main() {
 		logger.Fatalf("Failed to walk directory %s: %v", *dir, err)
 	}
 
+	if !*dryRun {
+		if err := deleteExpiredSessions(); err != nil {
+			logger.Printf("Failed to delete expired login sessions: %v", err)
+			errors++
+		} else {
+			logger.Println("Expired login sessions deleted")
+		}
+	}
+
 	logger.Printf("Done — deleted: %d, skipped: %d, errors: %d", deleted, skipped, errors)
 	if errors > 0 {
 		os.Exit(1)
 	}
+}
+
+func deleteExpiredSessions() error {
+	db, err := database.NewMySQL(database.MySQLConfig{
+		Host:     helpers.GetEnv("DB_HOST", "127.0.0.1"),
+		Port:     helpers.GetEnv("DB_PORT", "3306"),
+		User:     helpers.GetEnv("DB_USERNAME", "root"),
+		Password: helpers.GetEnv("DB_PASSWORD", ""),
+		DBName:   helpers.GetEnv("DB_DATABASE", "hadir_yuk"),
+	})
+	if err != nil {
+		return err
+	}
+	return repositories.NewUserSessionRepository(db).DeleteExpired()
 }

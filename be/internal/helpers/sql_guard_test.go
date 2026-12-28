@@ -17,6 +17,7 @@ func TestValidateAndPrepareSQL(t *testing.T) {
 		{"select star from users rejected", "SELECT * FROM users", true, ""},
 		{"allowed users columns pass", "SELECT id, name FROM users", false, "SELECT id, name FROM users LIMIT 100"},
 		{"blacklisted table rejected", "SELECT * FROM password_resets", true, ""},
+		{"sessions table rejected", "SELECT * FROM user_sessions", true, ""},
 		{"missing limit gets injected", "SELECT * FROM attendances", false, "SELECT * FROM attendances LIMIT 100"},
 	}
 

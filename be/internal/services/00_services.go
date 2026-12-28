@@ -32,6 +32,12 @@ type Services struct {
 	FaceService  *FaceService
 	cfg          *JWTConfig
 
+	// Failed logins per email+address, email+IPv6 network and email (see AuthLogin)
+	loginAddrLimiter    *helpers.RateLimiter
+	loginNetworkLimiter *helpers.RateLimiter
+	loginEmailLimiter   *helpers.RateLimiter
+	loginKnownAddrs     *helpers.RateLimiter // not a limit: remembers which address logged in to which email
+
 	// AI chat feature (see internal/services/ai_chat_service.go)
 	AiChatClient        *clientOpenai.Client
 	AiChatStore         *clientOpenai.Store
@@ -52,6 +58,11 @@ func NewServices(repo *repositories.Repositories, redisClient *database.RedisCac
 			Expiration: time.Duration(helpers.GetEnvInt("JWT_EXPIRATION", 24)) * time.Hour,
 			RefreshExp: time.Duration(helpers.GetEnvInt("JWT_REFRESH_EXPIRATION", 168)) * time.Hour,
 		},
+		loginAddrLimiter:    helpers.NewRateLimiter(loginMaxPerAddress, loginWindowSecs),
+		loginNetworkLimiter: helpers.NewRateLimiter(loginMaxPerNetwork, loginWindowSecs),
+		loginEmailLimiter:   helpers.NewRateLimiter(loginMaxPerEmail, loginWindowSecs),
+		// shortcut: forgotten on restart, store the address with the session if employees then still get blocked.
+		loginKnownAddrs: helpers.NewRateLimiter(1, loginKnownAddrSecs),
 	}
 
 	// Initialize FaceClient and FaceService

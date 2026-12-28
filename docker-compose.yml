@@ -4,7 +4,7 @@
 #  Usage: docker compose up -d
 #  Install pertama: docker compose run --rm --entrypoint /migration backend up --seed
 #  Update:          docker compose run --rm --entrypoint /migration backend up
-#  Volume hadiryuk-storage: public/ (foto, terbuka lewat web), private/ (kunci JWT dan log).
+#  Volume hadiryuk-storage: public/ (foto, lewat tautan bertanda tangan), private/ (kunci JWT dan log).
 # ═══════════════════════════════════════════════════════════════
 
 services:

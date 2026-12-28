@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, reactive, ref } from 'vue'
-import { post } from '@/plugins/axios'
+import { get, post } from '@/plugins/axios'
 import storage from '@/helpers/storage'
 import type { IApiResponse } from '@/plugins/axios'
 import { required, email } from '@vuelidate/validators'
@@ -95,19 +95,38 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // Another tab has signed in since this page was opened: clearing the storage would end that login too.
+  function reloadIfReplaced(): boolean {
+    const stored = storage.getItem<string>('token')
+    if (!stored || stored === token.value) return false
+    window.location.reload()
+    return true
+  }
+
   async function logout(): Promise<void> {
-    try {
-      if (token.value) {
-        post('/auth/logout', undefined, { hideError401: true })
-      }
-    } catch (error) {
-      console.error('Logout error', error)
-    } finally {
-      token.value = null
-      refreshToken.value = null
-      user.value = null
-      storage.clearAll()
+    if (reloadIfReplaced()) return
+    if (token.value) {
+      // Not awaited, so logging out also works offline. The header is set here because the
+      // axios interceptor reads the token only after it has been cleared below.
+      // The refresh token still ends the session when the access token has expired.
+      post(
+        '/auth/logout',
+        { refresh_token: refreshToken.value },
+        { hideError: true, headers: { Authorization: `Bearer ${token.value}` } },
+      ).catch(() => {})
     }
+    token.value = null
+    refreshToken.value = null
+    user.value = null
+    storage.clearAll()
+  }
+
+  // Photo links expire after some hours, but the stored user lives as long as the login.
+  async function refreshAvatar(): Promise<void> {
+    const { data } = await get<IApiResponse<{ avatar: string | null }>>('/me', { hideError: true })
+    if (!user.value) return
+    user.value = { ...user.value, avatar: data.data.avatar }
+    storage.setItem('user', user.value)
   }
 
   async function forgotPassword(email: string): Promise<void> {
@@ -128,6 +147,8 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     refreshTokenFn,
     logout,
+    reloadIfReplaced,
+    refreshAvatar,
     forgotPassword,
     resetPassword,
     isAuthenticated,

@@ -11,10 +11,18 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// Token types. A refresh token must not open the API and an access token must not renew itself.
+const (
+	TokenTypeAccess  = "access"
+	TokenTypeRefresh = "refresh"
+)
+
 // JWTClaims represents custom claims for JWT tokens
 type JWTClaims struct {
-	UserID uint   `json:"user_id"`
-	Email  string `json:"email"`
+	UserID    uint   `json:"user_id"`
+	Email     string `json:"email"`
+	SessionID uint   `json:"sid"`
+	TokenType string `json:"typ"`
 	jwt.RegisteredClaims
 }
 
@@ -73,12 +81,14 @@ func LoadPublicKey(path string) (*rsa.PublicKey, error) {
 	return publicKey, nil
 }
 
-// GenerateToken creates a new JWT access token with RS256
-func GenerateToken(userID uint, email string, privateKey *rsa.PrivateKey, kid string, expirationHours int) (string, error) {
+// GenerateToken creates a new JWT of the given type for a session with RS256
+func GenerateToken(tokenType string, sessionID, userID uint, email string, privateKey *rsa.PrivateKey, kid string, expirationHours int) (string, error) {
 	now := time.Now()
 	claims := &JWTClaims{
-		UserID: userID,
-		Email:  email,
+		UserID:    userID,
+		Email:     email,
+		SessionID: sessionID,
+		TokenType: tokenType,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(now.Add(time.Duration(expirationHours) * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -98,33 +108,8 @@ func GenerateToken(userID uint, email string, privateKey *rsa.PrivateKey, kid st
 	return tokenString, nil
 }
 
-// GenerateRefreshToken creates a new JWT refresh token with RS256
-func GenerateRefreshToken(userID uint, email string, privateKey *rsa.PrivateKey, kid string, expirationHours int) (string, error) {
-	now := time.Now()
-	claims := &JWTClaims{
-		UserID: userID,
-		Email:  email,
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Duration(expirationHours) * time.Hour)),
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-		},
-	}
-
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
-	token.Header["kid"] = kid
-
-	// Sign token with private key
-	tokenString, err := token.SignedString(privateKey)
-	if err != nil {
-		return "", fmt.Errorf("failed to sign refresh token: %w", err)
-	}
-
-	return tokenString, nil
-}
-
-// ValidateToken validates and parses a JWT token, returns claims
-func ValidateToken(tokenString string, publicKey *rsa.PublicKey) (*JWTClaims, error) {
+// ValidateToken validates and parses a JWT token of the given type, returns claims
+func ValidateToken(tokenString, tokenType string, publicKey *rsa.PublicKey) (*JWTClaims, error) {
 	claims := &JWTClaims{}
 
 	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
@@ -139,7 +124,7 @@ func ValidateToken(tokenString string, publicKey *rsa.PublicKey) (*JWTClaims, er
 		return nil, fmt.Errorf("invalid token: %w", err)
 	}
 
-	if !token.Valid {
+	if !token.Valid || claims.TokenType != tokenType {
 		return nil, ErrInvalidToken
 	}
 

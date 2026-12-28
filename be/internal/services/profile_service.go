@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
 	"github.com/reshap0318/hadirYuk/internal/dtos"
@@ -114,7 +113,7 @@ func (s *Services) ProfileChangePassword(ctx context.Context, userID uint, req d
 		return helpers.ErrNotFound
 	}
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), 12)
+	hashedPassword, err := helpers.HashString(req.NewPassword)
 	if err != nil {
 		s.Logger.LogEndWithError("ProfileChangePassword", "Failed to hash password: %v", err)
 		return err
@@ -122,9 +121,12 @@ func (s *Services) ProfileChangePassword(ctx context.Context, userID uint, req d
 
 	if err := s.repo.TxManager.WithinTransaction(func(tx *gorm.DB) error {
 		_, err := s.repo.User.UpdateMap(tx, &models.User{ID: userID}, map[string]interface{}{
-			"password": string(hashedPassword),
+			"password": hashedPassword,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.repo.UserSession.DeleteByUser(tx, userID)
 	}); err != nil {
 		s.Logger.LogEndWithError("ProfileChangePassword", "Failed to update password: %v", err)
 		return err
