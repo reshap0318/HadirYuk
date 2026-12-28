@@ -80,6 +80,14 @@ func (rl *RateLimiter) Allow(key string) *RateLimitInfo {
 	}
 }
 
+// Used reports whether a request of the key was counted in its current window
+func (rl *RateLimiter) Used(key string) bool {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	b := rl.buckets[key]
+	return b != nil && nowFunc().Sub(b.start) < rl.window
+}
+
 // Refund takes back one counted request of the key
 func (rl *RateLimiter) Refund(key string) {
 	rl.mu.Lock()
@@ -115,7 +123,7 @@ func (rl *RateLimiter) makeRoom(now time.Time) {
 	}
 }
 
-// ClientAddr identifies the visitor for rate limits. An IPv6 visitor owns a whole /64, so that counts as one address.
+// ClientAddr identifies the visitor for rate limits. An IPv6 visitor owns at least a /64, so that counts as one address.
 func ClientAddr(c *gin.Context) string {
 	addr, err := netip.ParseAddr(c.ClientIP())
 	if err != nil {
@@ -128,4 +136,13 @@ func ClientAddr(c *gin.Context) string {
 		}
 	}
 	return addr.String()
+}
+
+// ClientNetwork returns the /48 around an IPv6 result of ClientAddr, or "" for IPv4: one customer can own many /64.
+func ClientNetwork(clientAddr string) string {
+	prefix, err := netip.ParsePrefix(clientAddr)
+	if err != nil {
+		return ""
+	}
+	return netip.PrefixFrom(prefix.Addr(), 48).Masked().String()
 }

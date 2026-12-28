@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"strings"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/reshap0318/hadirYuk/internal/dtos"
@@ -74,14 +76,24 @@ func (h *Handlers) AuthRefreshToken(c *gin.Context) {
 
 // AuthLogout handles user logout.
 // @Summary User logout
-// @Description End the current session; other devices stay signed in
+// @Description End the session of the refresh token, or of the bearer access token without one; other devices stay signed in
 // @Tags auth
+// @Accept json
 // @Produce json
-// @Security BearerAuth
+// @Param request body dtos.LogoutRequest false "Refresh token"
 // @Success 200 {object} map[string]string
+// @Failure 401 {object} map[string]string
 // @Router /api/auth/logout [post]
 func (h *Handlers) AuthLogout(c *gin.Context) {
-	err := h.svcs.AuthLogout(c.Request.Context(), c.GetUint("session_id"))
+	var req dtos.LogoutRequest
+	_ = c.ShouldBindJSON(&req) // the body is optional
+
+	token, tokenType := req.RefreshToken, helpers.TokenTypeRefresh
+	if token == "" {
+		token, tokenType = strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "), helpers.TokenTypeAccess
+	}
+
+	err := h.svcs.AuthLogout(c.Request.Context(), token, tokenType)
 	if helpers.HandleError(c, err, "Logout failed") {
 		return
 	}

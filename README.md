@@ -155,7 +155,7 @@ Dependency injection ada di `be/internal/di/container.go`.
 │   │   ├── migration/               # Migration + seeder
 │   │   ├── genkey/                  # Generator RSA key JWT
 │   │   ├── markabsent/              # Job penandaan alpha
-│   │   ├── cleartmp/                # Job pembersih file tmp
+│   │   ├── cleartmp/                # Job pembersih file tmp dan sesi login kedaluwarsa
 │   │   └── dummy/                   # Generator absensi demo
 │   ├── internal/
 │   │   ├── clients/                 # Email, face recognition, OpenAI
@@ -474,7 +474,7 @@ Ada tiga file environment yang dipakai di proyek ini:
 | `APP_URL` | `http://localhost:9010/be` | URL publik backend. |
 | `APP_FE_URL` | `http://localhost:9010` | URL publik frontend. |
 | `ALLOWED_ORIGINS` | `*` | Origin CORS yang diizinkan. Gunakan origin spesifik di production. |
-| `TRUSTED_PROXIES` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Proxy yang boleh menyebut alamat pengunjung (`X-Forwarded-For`), pisahkan dengan koma. Kosong berarti tidak ada: di balik Nginx semua pengunjung lalu dihitung sebagai satu alamat. |
+| `TRUSTED_PROXIES` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Proxy yang boleh menyebut alamat pengunjung (`X-Forwarded-For`), pisahkan dengan koma. Kosong berarti tidak ada: di balik Nginx semua pengunjung lalu dihitung sebagai satu alamat (backend memberi peringatan saat start). |
 | `QR_SECRET_KEY` | — | **Wajib diisi** (`openssl rand -hex 32`). Menandatangani QR absensi dan tautan foto. Tanpa ini semua foto ditolak. |
 | `GIN_MODE` | `debug` / `release` | Mode Gin. |
 | `JWT_PRIVATE_KEY_PATH` | `storage/private/keys/private.pem` | Lokasi private key JWT. |
@@ -482,7 +482,7 @@ Ada tiga file environment yang dipakai di proyek ini:
 | `JWT_PASSPHRASE_PATH` | `storage/private/keys/passphrase` | Lokasi passphrase private key. |
 | `JWT_EXPIRATION` | `24` | Masa berlaku access token (jam). |
 | `JWT_REFRESH_EXPIRATION` | `168` | Masa berlaku refresh token dan sesi login (jam). |
-| `RATE_LIMIT_REQUESTS` | `100` | Jumlah request per window. |
+| `RATE_LIMIT_REQUESTS` | `300` | Jumlah request per alamat per window. Satu kantor sering memakai satu alamat. Foto (`/storage`) tidak dihitung. |
 | `RATE_LIMIT_WINDOW` | `60` | Window rate limit (detik). |
 | `SMTP_HOST` | kosong | Host SMTP untuk forgot/reset password. |
 | `SMTP_PORT` | `587` | Port SMTP. |
@@ -590,6 +590,7 @@ Endpoint publik:
 - `GET /.well-known/jwks.json`
 - `POST /api/auth/login`
 - `POST /api/auth/refresh`
+- `POST /api/auth/logout` (dengan `refresh_token`, atau header di bawah)
 - `POST /api/auth/forgot-password`
 - `POST /api/auth/reset-password`
 
@@ -599,9 +600,9 @@ Endpoint lain memerlukan header:
 Authorization: Bearer <access_token>
 ```
 
-Setiap login adalah satu sesi di tabel `user_sessions`, dan token hanya berlaku selama sesinya ada. Logout mengakhiri sesi di perangkat itu saja. Ganti password (sendiri, oleh admin, atau lewat reset) dan penghapusan user mengakhiri semua sesinya.
+Setiap login adalah satu sesi di tabel `user_sessions`, dan token hanya berlaku selama sesinya ada. Logout mengakhiri sesi di perangkat itu saja. Satu user punya paling banyak 20 sesi; login berikutnya mengakhiri yang paling lama. Ganti password (sendiri, oleh admin, atau lewat reset) dan penghapusan user mengakhiri semua sesinya.
 
-Login gagal dibatasi 5 kali per email dan alamat, dan 30 kali per email dari semua alamat, dalam 15 menit. Setelah itu server menjawab 429.
+Login gagal dibatasi dalam 15 menit: 5 kali per email dan alamat, 15 kali per email dan jaringan IPv6 (/48), dan 30 kali per email dari semua alamat. Setelah itu server menjawab 429. Alamat yang dalam 30 hari terakhir berhasil login ke email itu hanya kena batas yang pertama (catatan ini hilang saat backend restart).
 
 ### Grup endpoint utama
 
@@ -664,7 +665,7 @@ Cron berjalan di dalam container backend menggunakan `crond` dari BusyBox. Konfi
 | Jadwal | Job | Fungsi |
 | --- | --- | --- |
 | `01:00 WIB` setiap hari | `/markabsent` | Menandai karyawan yang tidak absen sebagai alpha untuk hari sebelumnya. |
-| `02:00 WIB` setiap hari | `/cleartmp` | Menghapus file upload sementara yang lebih lama dari 24 jam. |
+| `02:00 WIB` setiap hari | `/cleartmp` | Menghapus file upload sementara yang lebih lama dari 24 jam dan sesi login yang sudah kedaluwarsa. |
 
 Contoh menjalankan manual:
 

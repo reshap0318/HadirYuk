@@ -95,14 +95,25 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // Another tab has signed in since this page was opened: clearing the storage would end that login too.
+  function reloadIfReplaced(): boolean {
+    const stored = storage.getItem<string>('token')
+    if (!stored || stored === token.value) return false
+    window.location.reload()
+    return true
+  }
+
   async function logout(): Promise<void> {
+    if (reloadIfReplaced()) return
     if (token.value) {
       // Not awaited, so logging out also works offline. The header is set here because the
       // axios interceptor reads the token only after it has been cleared below.
-      post('/auth/logout', undefined, {
-        hideError: true,
-        headers: { Authorization: `Bearer ${token.value}` },
-      }).catch(() => {})
+      // The refresh token still ends the session when the access token has expired.
+      post(
+        '/auth/logout',
+        { refresh_token: refreshToken.value },
+        { hideError: true, headers: { Authorization: `Bearer ${token.value}` } },
+      ).catch(() => {})
     }
     token.value = null
     refreshToken.value = null
@@ -136,6 +147,7 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     refreshTokenFn,
     logout,
+    reloadIfReplaced,
     refreshAvatar,
     forgotPassword,
     resetPassword,

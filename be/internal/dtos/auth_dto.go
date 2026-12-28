@@ -31,6 +31,11 @@ type RefreshTokenRequest struct {
 	RefreshToken string `json:"refresh_token" validate:"required"`
 }
 
+// LogoutRequest represents the logout request payload.
+type LogoutRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
 // RegisterRequest represents the register request payload.
 type RegisterRequest struct {
 	Email    string `json:"email" validate:"required,email"`

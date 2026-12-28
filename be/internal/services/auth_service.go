@@ -16,15 +16,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// Failed logins are limited per email+address, and much more loosely per email over all addresses:
-// that stops guessing from many addresses, while one outsider alone cannot lock an employee out.
+// Failed logins are limited per email+address, per email+IPv6 network, and per email over all addresses.
+// An address that logged in to the email recently has only the first limit: failures elsewhere do not block the employee.
 const (
 	loginWindowSecs    = 15 * 60
 	loginMaxPerAddress = 5
+	loginMaxPerNetwork = 15
 	loginMaxPerEmail   = 30
+	loginKnownAddrSecs = 30 * 24 * 60 * 60
 )
 
-// dummyPasswordHash is compared for an unknown email, so that it takes as long as a wrong password.
+// dummyPasswordHash is compared for an unknown email, so that it takes as long as a wrong password. Its cost is helpers.PasswordCost.
 const dummyPasswordHash = "$2a$10$bMD4viYpqLob4DDf4uoJc.1JEoFqqRFjXh0v/g1DYW4YhaUUZ2Je."
 
 // AuthValidateToken validates a JWT token of the given type and its session. It returns helpers.ErrInvalidToken
@@ -52,27 +54,41 @@ func (s *Services) AuthLogin(ctx context.Context, email, password, clientAddr st
 	emailKey := strings.ToLower(email)
 	addrKey := emailKey + "|" + clientAddr
 
-	// Count before checking the password, otherwise parallel requests all pass.
-	info := s.loginAddrLimiter.Allow(addrKey)
-	if info.Allowed {
-		info = s.loginEmailLimiter.Allow(emailKey)
+	type counter struct {
+		limiter *helpers.RateLimiter
+		key     string
 	}
-	if !info.Allowed {
-		s.Logger.LogWarn("AuthLogin", "Too many failed logins for %s from %s", email, clientAddr)
-		minutes := max(1, int(math.Ceil(time.Until(time.Unix(info.Reset, 0)).Minutes())))
-		return nil, &helpers.CustomError{
-			Message: fmt.Sprintf("Terlalu banyak percobaan login. Coba lagi dalam %d menit.", minutes),
-			Status:  http.StatusTooManyRequests,
+	counters := []counter{{s.loginAddrLimiter, addrKey}}
+	if !s.loginKnownAddrs.Used(addrKey) {
+		if network := helpers.ClientNetwork(clientAddr); network != "" {
+			counters = append(counters, counter{s.loginNetworkLimiter, emailKey + "|" + network})
+		}
+		counters = append(counters, counter{s.loginEmailLimiter, emailKey})
+	}
+
+	// Count before checking the password, otherwise parallel requests all pass.
+	for _, c := range counters {
+		info := c.limiter.Allow(c.key)
+		if !info.Allowed {
+			s.Logger.LogWarn("AuthLogin", "Too many failed logins for %s from %s", email, clientAddr)
+			minutes := max(1, int(math.Ceil(time.Until(time.Unix(info.Reset, 0)).Minutes())))
+			return nil, &helpers.CustomError{
+				Message: fmt.Sprintf("Terlalu banyak percobaan login. Coba lagi dalam %d menit.", minutes),
+				Status:  http.StatusTooManyRequests,
+			}
 		}
 	}
 
 	response, err := s.login(email, password)
 	if err == nil {
 		s.loginAddrLimiter.Clear(addrKey)
+		s.loginKnownAddrs.Clear(addrKey) // start its window again
+		s.loginKnownAddrs.Allow(addrKey)
 	}
 	if err != helpers.ErrInvalidCredential {
-		s.loginAddrLimiter.Refund(addrKey)
-		s.loginEmailLimiter.Refund(emailKey)
+		for _, c := range counters {
+			c.limiter.Refund(c.key)
+		}
 	}
 	return response, err
 }
@@ -110,9 +126,6 @@ func (s *Services) login(email, password string) (*dtos.LoginResponse, error) {
 	if err != nil {
 		s.Logger.LogEndWithError("AuthLogin", "Login failed - session not saved: %v", err)
 		return nil, err
-	}
-	if err := s.repo.UserSession.DeleteExpired(); err != nil {
-		s.Logger.LogWarn("AuthLogin", "Failed to delete expired sessions: %v", err)
 	}
 
 	token, err := s.generateTokenWithClaims(user, session.ID)
@@ -230,9 +243,13 @@ func (s *Services) AuthRefreshToken(ctx context.Context, refreshToken string) (*
 	}, nil
 }
 
-// AuthLogout ends the current session. Other devices stay signed in.
-func (s *Services) AuthLogout(ctx context.Context, sessionID uint) error {
-	if _, err := s.repo.UserSession.Delete(nil, sessionID); err != nil && err != helpers.ErrNotFound {
+// AuthLogout ends the session of the token. Other devices stay signed in.
+func (s *Services) AuthLogout(ctx context.Context, token, tokenType string) error {
+	claims, err := s.AuthValidateToken(token, tokenType)
+	if err != nil {
+		return err
+	}
+	if _, err := s.repo.UserSession.Delete(nil, claims.SessionID); err != nil && err != helpers.ErrNotFound {
 		s.Logger.LogError("AuthLogout", "Failed to delete session: %v", err)
 		return err
 	}
@@ -416,13 +433,13 @@ func (s *Services) AuthResetPassword(ctx context.Context, token, newPassword str
 		}
 
 		// Hash new password
-		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+		hashedPassword, err := helpers.HashString(newPassword)
 		if err != nil {
 			return nil, err
 		}
 
 		// Update user password using generic UpdateMap
-		if _, err := s.repo.User.UpdateMap(tx, &models.User{Email: reset.Email}, map[string]interface{}{"password": string(hashedPassword)}); err != nil {
+		if _, err := s.repo.User.UpdateMap(tx, &models.User{Email: reset.Email}, map[string]interface{}{"password": hashedPassword}); err != nil {
 			return nil, err
 		}
 

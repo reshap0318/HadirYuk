@@ -66,3 +66,32 @@ func TestStorageServesSignedPublicFilesOnly(t *testing.T) {
 		t.Errorf("HEAD: got %d", w.Code)
 	}
 }
+
+func TestStorageTypeFollowsTheExtension(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("QR_SECRET_KEY", "test-secret")
+	t.Setenv("APP_URL", "http://app.test")
+	if err := os.MkdirAll("storage/public", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	RegisterStorageRoutes(r)
+
+	for ext, want := range map[string]string{
+		".jpg": "image/jpeg", ".jfif": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp",
+		".html": "application/octet-stream", "": "application/octet-stream",
+	} {
+		name := "storage/public/a" + ext
+		if err := os.WriteFile(name, []byte("<!DOCTYPE html><p>x</p>"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, strings.TrimPrefix(helpers.GetFileURL(name), "http://app.test"), nil))
+		h := w.Header()
+		if w.Code != http.StatusOK || h.Get("Content-Type") != want || h.Get("X-Content-Type-Options") != "nosniff" ||
+			h.Get("Content-Security-Policy") != "sandbox; default-src 'none'" {
+			t.Errorf("%q: %d %v", ext, w.Code, h)
+		}
+	}
+}

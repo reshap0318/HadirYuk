@@ -376,7 +376,7 @@ erDiagram
 | Endpoint | Method | Auth | Permission | Request Payload | Success Response |
 |----------|--------|------|------------|-----------------|------------------|
 | `/api/auth/login` | POST | ❌ | - | `{ "email": "string", "password": "string" }` | `{ "code": 200, "message": "...", "data": { "token": "...", "refresh_token": "...", "user": { "id": 1, "name": "...", "email": "...", "roles": ["..."] } } }` |
-| `/api/auth/logout` | POST | ✅ | - | `{}` | `{ "code": 200, "message": "Logout successful" }` |
+| `/api/auth/logout` | POST | ❌ | - | `{ "refresh_token": "string" }`, or no body and a bearer access token | `{ "code": 200, "message": "Logout successful" }` |
 | `/api/auth/refresh` | POST | ❌ | - | `{ "refresh_token": "string" }` | `{ "code": 200, "message": "...", "data": { "token": "..." } }` |
 | `/api/auth/forgot-password` | POST | ❌ | - | `{ "email": "string" }` | `{ "code": 200, "message": "Reset link sent to email" }` |
 | `/api/auth/reset-password` | POST | ❌ | - | `{ "token": "string", "new_password": "string" }` | `{ "code": 200, "message": "Password reset successfully" }` |
@@ -656,13 +656,13 @@ Session Validation:
 - Every request checks typ, and that the session exists, belongs to the user and is not expired (MySQL, not Redis)
 - Refresh accepts only a refresh token and extends the session by JWT_REFRESH_EXPIRATION
 - Logout deletes this session; password change, admin password change, reset and user deletion delete all of the user's
-- Expired rows are deleted at login. If the check itself fails the answer is 500, not 401
+- A user keeps the 20 newest sessions; a login deletes older ones. Expired rows are deleted daily by `/cleartmp`. If the check itself fails the answer is 500, not 401
 ```
 
 ### Password Policy
 
 - Minimum 6 characters
-- Bcrypt cost factor: 12
+- Bcrypt cost factor: 10 (`helpers.PasswordCost`, the same everywhere)
 - Default password generated for new employees (sent via email or shown once)
 
 ### Data Encryption
@@ -675,10 +675,10 @@ Session Validation:
 ### API Security
 
 - CORS: configurable origins via `CORS_ALLOWED_ORIGINS`
-- Rate limiting: fixed window per address (in-memory; an IPv6 /64 counts as one address), configurable via `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW`
-- Visitor address: gin `ClientIP()` with `TRUSTED_PROXIES`; empty trusts nobody
-- Failed logins: 5 per email + address and 30 per email within 15 minutes (in-memory), then 429; unknown emails behave the same
-- Stored files: `/storage/public/*` needs a link signed by `helpers.GetFileURL` (HMAC-SHA256 over path and expiry, key derived from `QR_SECRET_KEY`), valid for 8 to 12 hours; otherwise 403. Store the path, never the link
+- Rate limiting: fixed window per address (in-memory; an IPv6 /64 counts as one address), configurable via `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW`; `/storage/public` is not counted
+- Visitor address: gin `ClientIP()` with `TRUSTED_PROXIES`; empty trusts nobody and logs a warning at start
+- Failed logins: 5 per email + address, 15 per email + IPv6 /48 and 30 per email within 15 minutes (in-memory), then 429; an address that logged in to the email within 30 days has only the first limit; unknown emails behave the same
+- Stored files: `/storage/public/*` needs a link signed by `helpers.GetFileURL` (HMAC-SHA256 over path and expiry, key derived from `QR_SECRET_KEY`), valid for 8 to 12 hours; otherwise 403. Store the path, never the link. The Content-Type follows the image extension, never the content; uploads must contain a JPEG, PNG, GIF or WebP image
 - Input validation: go-playground/validator with JSON tag names
 - SQL injection prevention: GORM parameterized queries
 - Permission middleware: per-endpoint permission checks via `RequirePermission(acc, "permission.name")`
@@ -753,7 +753,7 @@ SMTP_FROM=HadirYuk <noreply@hadiryuk.com>
 CORS_ALLOWED_ORIGINS=http://localhost:5173
 
 # Rate Limiting
-RATE_LIMIT_REQUESTS=100
+RATE_LIMIT_REQUESTS=300
 RATE_LIMIT_WINDOW=60
 
 # Face Recognition (OPTIONAL — not required for core check-in)

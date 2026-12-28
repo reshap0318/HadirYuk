@@ -88,14 +88,15 @@ HadirYuk
   - Sistem validasi kredensial
   - Jika valid, generate JWT token (access + refresh)
   - Jika invalid, return error message
-  - Rate limiting login gagal per 15 menit: 5 kali per email + alamat, 30 kali per email dari semua alamat
+  - Rate limiting login gagal per 15 menit: 5 kali per email + alamat, 15 kali per email + jaringan IPv6 (/48), 30 kali per email dari semua alamat. Alamat yang baru-baru ini berhasil login ke email itu hanya kena batas pertama
+  - Paling banyak 20 sesi per user; login berikutnya mengakhiri sesi yang paling lama
 - **Post-condition:** User mendapat token dan redirect ke dashboard sesuai role
 
 #### §2.1.2 Logout
 
 - **Pre-condition:** User sudah login
 - **Business Logic:**
-  - Akhiri sesi di perangkat ini (perangkat lain tetap login)
+  - Akhiri sesi di perangkat ini (perangkat lain tetap login), juga bila access token sudah kedaluwarsa
   - Clear session di client
 - **Post-condition:** User kembali ke halaman login
 

@@ -42,7 +42,13 @@ func TestRateLimiter(t *testing.T) {
 	}
 	now = now.Add(59 * time.Second)
 	use("a", false)
+	if !rl.Used("a") || rl.Used("d") {
+		t.Errorf("Used: a=%v d=%v", rl.Used("a"), rl.Used("d"))
+	}
 	now = now.Add(time.Second)
+	if rl.Used("a") {
+		t.Error("a still counts as used after its window")
+	}
 	use("a", true, true, false)
 }
 
@@ -79,5 +85,18 @@ func TestRateLimiterFirstUseIsNotARace(t *testing.T) {
 	wg.Wait()
 	if allowed.Load() != 5 {
 		t.Errorf("%d of 200 parallel requests allowed, want 5", allowed.Load())
+	}
+}
+
+func TestClientNetwork(t *testing.T) {
+	for addr, want := range map[string]string{
+		"2001:db8:1:ff00::/64": "2001:db8:1::/48",
+		"2001:db8:1:ff01::/64": "2001:db8:1::/48",
+		"203.0.113.7":          "",
+		"":                     "",
+	} {
+		if got := ClientNetwork(addr); got != want {
+			t.Errorf("%q: got %q, want %q", addr, got, want)
+		}
 	}
 }

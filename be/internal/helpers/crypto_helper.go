@@ -25,9 +25,12 @@ func hmacSHA256(key []byte, message string) []byte {
 	return mac.Sum(nil)
 }
 
+// PasswordCost is the bcrypt cost of every password, so that every login check takes equally long.
+const PasswordCost = bcrypt.DefaultCost
+
 // HashString hashes a string using bcrypt.
 func HashString(str string) (string, error) {
-	hashed, err := bcrypt.GenerateFromPassword([]byte(str), bcrypt.DefaultCost)
+	hashed, err := bcrypt.GenerateFromPassword([]byte(str), PasswordCost)
 	if err != nil {
 		return "", err
 	}

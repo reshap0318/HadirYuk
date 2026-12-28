@@ -27,6 +27,7 @@ const removeItem = (key: string): void => {
 const clearAll = (): void => {
   try {
     localStorage.clear()
+    void globalThis.caches?.delete('api-cache').catch(() => {}) // answers kept by the service worker (vite.config.ts)
   } catch (error) {
     console.error('Failed to clear localStorage:', error)
   }

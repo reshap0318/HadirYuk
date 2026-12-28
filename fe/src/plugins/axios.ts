@@ -110,7 +110,7 @@ api.interceptors.response.use(
           !config?.hideError401 &&
           config?.headers?.Authorization === `Bearer ${useAuthStore().token}`
         ) {
-          if (!isHandling401) {
+          if (!isHandling401 && !useAuthStore().reloadIfReplaced()) {
             isHandling401 = true
             swal
               .error('Unauthorized', message || 'Session expired. Please login again.')

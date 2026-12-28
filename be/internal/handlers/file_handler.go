@@ -48,7 +48,7 @@ func (h *Handlers) FileUpload(c *gin.Context) {
 		CustomName: fileUUID,
 	})
 	if err != nil {
-		helpers.InternalServerError(c, fmt.Sprintf("Failed to upload file: %v", err))
+		helpers.HandleError(c, err, fmt.Sprintf("Failed to upload file: %v", err))
 		return
 	}
 
@@ -62,6 +62,8 @@ func (h *Handlers) FileUpload(c *gin.Context) {
 // "private" keeps Cloudflare from serving a cached copy after the link has expired.
 func StorageFile(c *gin.Context) {
 	c.Header("Cache-Control", "private")
+	c.Header("Content-Security-Policy", "sandbox; default-src 'none'")
+	c.Header("X-Content-Type-Options", "nosniff")
 
 	name := strings.TrimPrefix(path.Clean(c.Request.URL.Path), "/")
 	validUntil, ok := helpers.CheckFileURL(name, c.Query("expires"), c.Query("signature"))
@@ -76,5 +78,6 @@ func StorageFile(c *gin.Context) {
 	}
 
 	c.Header("Cache-Control", fmt.Sprintf("private, max-age=%d", int(time.Until(validUntil).Seconds())))
+	c.Header("Content-Type", helpers.FileContentType(name))
 	c.File(name)
 }

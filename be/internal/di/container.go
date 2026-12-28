@@ -129,7 +129,7 @@ func NewContainer() (*Container, error) {
 	container.EmailClient = clientEmail.NewEmailClient()
 
 	// Initialize Rate Limiter
-	rateLimitRequests := helpers.GetEnvInt("RATE_LIMIT_REQUESTS", 100)
+	rateLimitRequests := helpers.GetEnvInt("RATE_LIMIT_REQUESTS", 300)
 	rateLimitWindow := helpers.GetEnvInt("RATE_LIMIT_WINDOW", 60)
 	container.RateLimiter = helpers.NewRateLimiter(rateLimitRequests, rateLimitWindow)
 	log.Printf("Rate limiting enabled: %d requests per %d seconds", rateLimitRequests, rateLimitWindow)

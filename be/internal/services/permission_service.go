@@ -93,6 +93,8 @@ func (s *Services) PermissionUpdate(ctx context.Context, id uint, req dtos.Permi
 		return nil, err
 	}
 
+	s.Access.InvalidateAll()
+
 	dto := dtos.ToPermissionDTO(result)
 	s.Logger.LogEnd("PermissionUpdate", "Permission updated: %s (ID: %d)", dto.Name, dto.ID)
 	return &dto, nil
@@ -109,6 +111,8 @@ func (s *Services) PermissionDelete(ctx context.Context, id uint) error {
 		s.Logger.LogEndWithError("PermissionDelete", "Failed to delete permission: %v", err)
 		return err
 	}
+
+	s.Access.InvalidateAll()
 
 	s.Logger.LogEnd("PermissionDelete", "Permission deleted: ID: %d", id)
 	return nil

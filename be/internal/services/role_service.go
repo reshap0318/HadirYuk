@@ -140,6 +140,8 @@ func (s *Services) RoleUpdate(ctx context.Context, id uint, req dtos.RoleRequest
 		return nil, err
 	}
 
+	s.Access.InvalidateAll()
+
 	result = res.(*models.Role)
 
 	dto := dtos.ToRoleDTO(result)
@@ -162,6 +164,8 @@ func (s *Services) RoleDelete(ctx context.Context, id uint) error {
 		s.Logger.LogEndWithError("RoleDelete", "Failed to delete role: %v", err)
 		return err
 	}
+
+	s.Access.InvalidateAll()
 
 	s.Logger.LogEnd("RoleDelete", "Role deleted: ID: %d", id)
 	return nil
