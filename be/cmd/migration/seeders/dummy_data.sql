@@ -116,7 +116,7 @@ AND a.end_date < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 2 YEAR);
 -- 7. Attendance history: today + last 29 days, weekdays only, per employee.
 --    Deterministic pattern from (user.id, day offset) so re-runs are stable:
 --      bucket 0-6 (70%) -> present, on-time-ish check-in
---      bucket 7-8 (20%) -> late, check-in past the flexi window
+--      bucket 7-8 (20%) -> late, check-in after the shift start
 --      bucket 9   (10%) -> absent, no row inserted
 --    Today (n=0) only gets a check-in (time_out left NULL) — the HR dashboard
 --    ("today" widgets, recent activity, not-yet-checked-in) reads TODAY's

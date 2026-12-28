@@ -364,7 +364,7 @@ erDiagram
 |-------|-----------------|
 | `ATTENDANCES.status` | `present`, `late`, `absent` |
 | `NOTIFICATIONS.type` | `info`, `warning`, `success`, `error` |
-> **Note**: Check-in/check-out method (`geotagging` vs `qr_code`) is NOT stored as a separate field. The presence of `lat_in`/`lng_in` indicates geotagging method. QR code check-in/out is NOT yet implemented.
+> **Note**: Check-in/check-out method (`geotagging` vs `qr_code`) is NOT stored as a separate field. The presence of `lat_in`/`lng_in` indicates geotagging method.
 
 ## 4. API Contract
 
@@ -395,7 +395,7 @@ erDiagram
 | `/api/attendance/today` | GET | ✅ | baseline | - | `{ "code": 200, "message": "...", "data": { "sessions": [...], "current_action": { "action": "checkin\|checkout\|waiting\|done", "shift": {...}, "cross_day_session": {...} }, "todays_shifts": [{ ..., "status": "not_started\|active\|completed\|missed" }] } }` |
 | `/api/attendance/nearest-office` | POST | ✅ | baseline | `{ "latitude": float, "longitude": float }` | `{ "code": 200, "message": "Nearest office found", "data": { "id": 1, "name": "...", "latitude": float, "longitude": float, "radius_meters": 100, "distance": 45.2 } }` |
 
-> **Note:** QR code check-in/out (`/api/attendance/checkin/qr`, `/api/attendance/checkout/qr`), attendance history, stats, correction, and late-statistics endpoints are **NOT YET IMPLEMENTED**. They remain in the plan for future phases.
+> **Note:** QR code check-in/out: `POST /api/attendance/checkin/qr` and `/api/attendance/checkout/qr`, with `{ "code_value": "string" }` instead of location and photo. History, stats, correction and late-statistics endpoints exist too; see `be/internal/routes`.
 
 > **Photo Validation:** Backend validates the `image` UUID by checking file existence in `storage/tmp`, verifying file extension (`.jpg`, `.jpeg`, `.png`, `.webp`), and ensuring file size ≤ 5MB. On success, the file is moved from `storage/tmp` to `storage/attendance-evidence`.
 

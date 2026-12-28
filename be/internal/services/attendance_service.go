@@ -1377,13 +1377,13 @@ func (s *Services) AttendanceReportExport(ctx context.Context, req dtos.Attendan
 	const sheet = "Laporan Absensi"
 	f.SetSheetName(f.GetSheetName(0), sheet)
 
-	headers := []string{"Tanggal", "Nama Karyawan", "Shift", "Kantor", "Check-in", "Check-out", "Durasi", "Lembur (menit)", "Status"}
+	headers := []string{"Tanggal", "Nama Karyawan", "Shift", "Kantor", "Check-in", "Check-out", "Durasi", "Lembur (menit)", "Status", "Status Keluar"}
 	for col, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(col+1, 1)
 		f.SetCellValue(sheet, cell, h)
 	}
 
-	colWidths := []float64{14, 24, 16, 20, 12, 12, 12, 16, 14}
+	colWidths := []float64{14, 24, 16, 20, 12, 12, 12, 16, 14, 16}
 	for col, w := range colWidths {
 		colName, _ := excelize.ColumnNumberToName(col + 1)
 		f.SetColWidth(sheet, colName, colName, w)
@@ -1406,6 +1406,7 @@ func (s *Services) AttendanceReportExport(ctx context.Context, req dtos.Attendan
 	}
 
 	statusLabels := map[string]string{"present": "Hadir", "late": "Terlambat", "absent": "Tidak Hadir"}
+	statusOutLabels := map[string]string{"on_time": "Tepat Waktu", "early_leave": "Pulang Cepat", statusOutForgot: "Lupa Check-out"}
 
 	for i, att := range result.Data {
 		row := i + 2
@@ -1444,6 +1445,7 @@ func (s *Services) AttendanceReportExport(ctx context.Context, req dtos.Attendan
 			att.Duration,
 			att.OvertimeMinutes,
 			status,
+			statusOutLabels[att.StatusOut],
 		}
 		for col, v := range values {
 			cell, _ := excelize.CoordinatesToCellName(col+1, row)

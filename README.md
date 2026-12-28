@@ -692,10 +692,12 @@ Jangan menambahkan `-v` kecuali memang ingin menghapus volume database dan Redis
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose build
+docker compose run --rm --entrypoint /migration backend up
+docker compose up -d
 ```
 
-Migration tidak berjalan otomatis. Jalankan `migration up` (tanpa `--seed`) jika ada perubahan schema.
+Migration tidak berjalan otomatis. Jalankan `up` (tanpa `--seed`) sebelum `up -d`, karena versi baru bisa membutuhkan schema yang baru.
 
 ### Backup
 

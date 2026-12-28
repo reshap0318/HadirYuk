@@ -454,8 +454,14 @@ export const useAttendanceStore = defineStore('attendance', () => {
         cancelButtonText: 'Batal',
         showDenyButton: true,
         showCancelButton: true,
+        // a stray click or Enter must not cancel or count as overtime
+        allowOutsideClick: false,
+        focusConfirm: false,
       })
-      if (!answer.isConfirmed && !answer.isDenied) return false
+      if (!answer.isConfirmed && !answer.isDenied) {
+        swal.info('Check-out Belum Disimpan', 'Ulangi check-out untuk menyelesaikan absensi.')
+        return false
+      }
       return postCheckOut(url, {
         ...payload,
         checkout_reason: answer.isConfirmed ? 'overtime' : 'forgot',
