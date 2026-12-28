@@ -65,7 +65,7 @@ onMounted(generateQR)
       class="flex items-center justify-center text-gray-400 text-sm"
       :style="{ width: size + 'px', height: size + 'px' }"
     >
-      Invalid QR data
+      Data QR tidak valid
     </div>
   </div>
 </template>

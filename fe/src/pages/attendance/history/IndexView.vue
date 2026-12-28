@@ -9,10 +9,11 @@ import {
 } from '@/components/utils'
 import DetailModal from './DetailModal.vue'
 import { getStatusBadge, getStatusOutBadge } from '@/helpers/attendance'
+import { isSameDay, formatDayMonth } from '@/helpers/date'
 import { ref, onMounted, computed } from 'vue'
 import { useAttendanceStore } from '@/stores/attendance'
 import type { IAttendanceHistoryItem } from '@/stores/attendance'
-import { PhCalendar, PhClock, PhMapPin, PhFunnel, PhTimer } from '@phosphor-icons/vue'
+import { PhCalendar, PhMapPin, PhFunnel } from '@phosphor-icons/vue'
 
 const attendanceStore = useAttendanceStore()
 const detailModalRef = ref<InstanceType<typeof DetailModal> | null>(null)
@@ -39,7 +40,7 @@ function formatDate(dateString: string): string {
   return date.toLocaleDateString('id-ID', {
     weekday: 'long',
     day: 'numeric',
-    month: 'long',
+    month: 'short',
     year: 'numeric',
   })
 }
@@ -85,9 +86,9 @@ onMounted(() => {
 <template>
   <div class="mx-auto md:mx-4">
     <!-- Header -->
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Riwayat Absensi</h1>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Riwayat Absensi</h1>
         <p class="hidden sm:block text-sm text-gray-600 mt-1">Lihat riwayat kehadiran Anda.</p>
       </div>
       <UiButton size="sm" outline @click="showFilters = !showFilters">
@@ -130,7 +131,7 @@ onMounted(() => {
         </div>
         <div class="flex items-end gap-2">
           <UiButton size="sm" @click="applyFilters">Terapkan</UiButton>
-          <UiButton size="sm" outline @click="resetFilters">Reset</UiButton>
+          <UiButton size="sm" outline variant="secondary" @click="resetFilters">Reset</UiButton>
         </div>
       </div>
     </UiCard>
@@ -157,46 +158,63 @@ onMounted(() => {
       <UiCard
         v-for="item in attendanceStore.history"
         :key="item.id"
-        class="hover:shadow-lg transition-shadow cursor-pointer"
+        class="cursor-pointer"
+        :classes="{
+          card: 'h-full transition hover:border-blue-300 hover:shadow-md',
+          wrapper: 'h-full',
+        }"
+        role="button"
+        tabindex="0"
+        @keydown.enter="openDetail(item)"
+        @keydown.space.prevent="openDetail(item)"
         @click="openDetail(item)"
       >
-        <!-- Date & Status -->
-        <div class="flex items-center justify-between mb-3">
-          <div class="flex items-center gap-2">
-            <PhCalendar class="w-4 h-4 text-gray-500" />
-            <span class="text-sm font-semibold text-gray-900">{{ formatDate(item.date) }}</span>
+        <div class="flex items-center justify-between gap-2 text-sm">
+          <span class="font-semibold text-gray-900">{{ formatDate(item.date) }}</span>
+          <span v-if="item.duration" class="whitespace-nowrap text-gray-500">
+            {{ item.duration }}
+          </span>
+        </div>
+
+        <div class="mt-4 grid grid-cols-2 gap-4">
+          <div>
+            <div class="text-xs text-gray-500">Check-in</div>
+            <div class="text-lg font-semibold tabular-nums text-gray-900">
+              {{ item.time_in ? formatTime(item.time_in) : '-' }}
+            </div>
           </div>
-          <div class="flex items-center gap-1">
-            <UiBadge :color="getStatusBadge(item.status).color">
-              {{ getStatusBadge(item.status).label }}
-            </UiBadge>
-            <UiBadge
-              v-if="getStatusOutBadge(item.status_out)"
-              :color="getStatusOutBadge(item.status_out)!.color"
-            >
-              {{ getStatusOutBadge(item.status_out)!.label }}
-            </UiBadge>
+          <div>
+            <div class="text-xs text-gray-500">Check-out</div>
+            <div class="text-lg font-semibold tabular-nums text-gray-900">
+              {{ item.time_out ? formatTime(item.time_out) : '-' }}
+              <span
+                v-if="item.time_out && !isSameDay(item.time_out, item.date)"
+                class="text-xs font-normal text-gray-500"
+              >
+                ({{ formatDayMonth(item.time_out) }})
+              </span>
+            </div>
           </div>
         </div>
 
-        <!-- Time Info -->
-        <div class="space-y-2 mb-3">
-          <div class="flex items-center gap-2 text-sm text-gray-600">
-            <PhClock class="w-4 h-4 text-gray-400" />
-            <span class="font-medium">{{ item.time_in ? formatTime(item.time_in) : '-' }}</span>
-            <span class="text-gray-400">→</span>
-            <span class="font-medium">{{ item.time_out ? formatTime(item.time_out) : '-' }}</span>
-          </div>
-          <div v-if="item.duration" class="flex items-center gap-2 text-sm text-gray-600">
-            <PhTimer class="w-4 h-4 text-gray-400" />
-            <span>{{ item.duration }}</span>
-          </div>
+        <div class="mt-4 flex flex-wrap gap-1.5">
+          <UiBadge :color="getStatusBadge(item.status).color">
+            {{ getStatusBadge(item.status).label }}
+          </UiBadge>
+          <UiBadge
+            v-if="getStatusOutBadge(item.status_out)"
+            :color="getStatusOutBadge(item.status_out)!.color"
+          >
+            {{ getStatusOutBadge(item.status_out)!.label }}
+          </UiBadge>
+          <UiBadge v-if="item.correction_reason" color="neutral">Dikoreksi</UiBadge>
         </div>
 
-        <!-- Office -->
-        <div class="flex items-center gap-2 text-xs text-gray-500 pt-2 border-t border-gray-100">
-          <PhMapPin class="w-3.5 h-3.5" />
-          <span>{{ item.office_name || '-' }}</span>
+        <div
+          class="mt-4 flex items-center gap-1.5 border-t border-gray-100 pt-3 text-xs text-gray-500"
+        >
+          <PhMapPin class="h-4 w-4 shrink-0" />
+          <span class="truncate">{{ item.office_name || '-' }}</span>
         </div>
       </UiCard>
     </div>

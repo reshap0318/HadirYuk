@@ -51,13 +51,13 @@ async function handleReset() {
 </script>
 
 <template>
-  <div class="fixed bottom-4 right-4 z-50 flex flex-col items-end sm:bottom-6 sm:right-6">
+  <div class="fixed bottom-4 right-4 z-40 flex flex-col items-end sm:bottom-6 sm:right-6">
     <div
       v-if="isOpen"
       class="mb-3 flex h-[28rem] w-[22rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl sm:h-[32rem] sm:w-96"
     >
       <div class="flex items-center justify-between border-b border-gray-200 bg-blue-600 px-4 py-3">
-        <span class="font-semibold text-white">Hadi · AI Assistant</span>
+        <span class="font-semibold text-white">Hadi · Asisten AI</span>
         <div class="flex items-center gap-1">
           <button
             title="Reset percakapan"
@@ -128,8 +128,9 @@ async function handleReset() {
     </div>
 
     <button
-      class="flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition hover:bg-blue-700"
-      title="Hadi · AI Assistant"
+      aria-label="Buka asisten AI"
+      class="flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition hover:bg-blue-700"
+      title="Hadi · Asisten AI"
       @click="toggle"
     >
       <PhX v-if="isOpen" class="h-6 w-6" />

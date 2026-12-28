@@ -4,17 +4,7 @@ import { ref, computed } from 'vue'
 import { useAttendanceStore } from '@/stores/attendance'
 import type { IAttendanceHistoryItem, ICorrectionLog, ICorrectionValues } from '@/stores/attendance'
 import { getStatusBadge, getStatusOutBadge, getMethodLabel } from '@/helpers/attendance'
-import { formatDateForInput } from '@/helpers/date'
-import {
-  PhCalendar,
-  PhClock,
-  PhMapPin,
-  PhUser,
-  PhBriefcase,
-  PhTimer,
-  PhWarning,
-  PhFingerprint,
-} from '@phosphor-icons/vue'
+import { isSameDay, formatDayMonth } from '@/helpers/date'
 
 const attendanceStore = useAttendanceStore()
 
@@ -26,6 +16,25 @@ const correctionsError = ref('')
 
 const statusBadge = computed(() => getStatusBadge(detail.value?.status || '-'))
 const statusOutBadge = computed(() => getStatusOutBadge(detail.value?.status_out))
+
+const sides = computed(() => {
+  const d = detail.value!
+  return [
+    { label: 'Check-in', time: d.time_in, method: d.method_in, image: d.image_in },
+    { label: 'Check-out', time: d.time_out, method: d.method_out, image: d.image_out },
+  ]
+})
+
+const facts = computed(() => {
+  const d = detail.value!
+  return [
+    { label: 'Shift', value: d.shift_name || '-' },
+    { label: 'Durasi', value: d.duration || '-' },
+    { label: 'Lembur', value: d.overtime_minutes ? `${d.overtime_minutes} menit` : '-' },
+    { label: 'Kantor', value: d.office_name || '-' },
+    { label: 'Jarak check-in', value: formatDistance(d.distance_meters) },
+  ]
+})
 
 // only the record opened last may fill the log
 let request = 0
@@ -65,7 +74,7 @@ function formatDateTime(timeString: string): string {
 function formatLogTime(timeString: string | null): string {
   if (!timeString) return '-'
   // a time on another day than the attendance (night shift) needs its date
-  return formatDateForInput(timeString) === formatDateForInput(detail.value!.date)
+  return isSameDay(timeString, detail.value!.date)
     ? formatTime(timeString)
     : formatDateTime(timeString)
 }
@@ -96,7 +105,7 @@ function formatDate(dateString: string): string {
 
 function formatTime(timeString: string): string {
   const date = new Date(timeString)
-  return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 }
 
 function formatDistance(meters?: number): string {
@@ -108,134 +117,96 @@ defineExpose({ show })
 </script>
 
 <template>
-  <UiModal v-model="modalVisible" title="Detail Absensi" size="lg">
-    <div v-if="detail" class="space-y-4">
-      <!-- Status -->
-      <div class="flex items-center gap-2">
-        <UiBadge :color="statusBadge.color" size="lg">{{ statusBadge.label }}</UiBadge>
-        <UiBadge v-if="statusOutBadge" :color="statusOutBadge.color" size="lg">
-          {{ statusOutBadge.label }}
-        </UiBadge>
-        <span v-if="detail.overtime_minutes" class="text-xs text-orange-600">
-          (+{{ detail.overtime_minutes }}m lembur)
-        </span>
-      </div>
-
-      <!-- Main Info -->
-      <div class="grid gap-3 sm:grid-cols-2">
-        <div class="flex items-center gap-2 text-sm">
-          <PhCalendar class="w-4 h-4 text-gray-500" />
-          <span class="text-gray-600">Tanggal:</span>
-          <span class="font-medium">{{ formatDate(detail.date) }}</span>
+  <UiModal v-model="modalVisible" title="Detail Absensi" size="2xl">
+    <div v-if="detail" class="space-y-6">
+      <!-- Who, when, status -->
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-lg font-semibold text-gray-900">{{ detail.user_name || '-' }}</p>
+          <p class="mt-0.5 text-sm text-gray-600">{{ formatDate(detail.date) }}</p>
         </div>
-        <div class="flex items-center gap-2 text-sm">
-          <PhBriefcase class="w-4 h-4 text-gray-500" />
-          <span class="text-gray-600">Shift:</span>
-          <span class="font-medium">{{ detail.shift_name || '-' }}</span>
-        </div>
-        <div class="flex items-center gap-2 text-sm">
-          <PhClock class="w-4 h-4 text-gray-500" />
-          <span class="text-gray-600">Check-in:</span>
-          <span class="font-medium">{{ detail.time_in ? formatTime(detail.time_in) : '-' }}</span>
-        </div>
-        <div class="flex items-center gap-2 text-sm">
-          <PhClock class="w-4 h-4 text-gray-500" />
-          <span class="text-gray-600">Check-out:</span>
-          <span class="font-medium">{{ detail.time_out ? formatTime(detail.time_out) : '-' }}</span>
-        </div>
-        <div class="flex items-center gap-2 text-sm">
-          <PhFingerprint class="w-4 h-4 text-gray-500" />
-          <span class="text-gray-600">Metode:</span>
-          <span class="font-medium">
-            Masuk {{ getMethodLabel(detail.method_in) }} · Keluar
-            {{ getMethodLabel(detail.method_out) }}
-          </span>
-        </div>
-        <div class="flex items-center gap-2 text-sm">
-          <PhTimer class="w-4 h-4 text-gray-500" />
-          <span class="text-gray-600">Durasi:</span>
-          <span class="font-medium">{{ detail.duration || '-' }}</span>
-        </div>
-        <div class="flex items-center gap-2 text-sm">
-          <PhMapPin class="w-4 h-4 text-gray-500" />
-          <span class="text-gray-600">Kantor:</span>
-          <span class="font-medium">{{ detail.office_name || '-' }}</span>
-        </div>
-        <div v-if="detail.distance_meters" class="flex items-center gap-2 text-sm">
-          <PhMapPin class="w-4 h-4 text-gray-500" />
-          <span class="text-gray-600">Jarak:</span>
-          <span class="font-medium">{{ formatDistance(detail.distance_meters) }}</span>
-        </div>
-        <div class="flex items-center gap-2 text-sm">
-          <PhUser class="w-4 h-4 text-gray-500" />
-          <span class="text-gray-600">Karyawan:</span>
-          <span class="font-medium">{{ detail.user_name || '-' }}</span>
+        <div class="flex flex-wrap gap-1.5">
+          <UiBadge :color="statusBadge.color" size="lg">{{ statusBadge.label }}</UiBadge>
+          <UiBadge v-if="statusOutBadge" :color="statusOutBadge.color" size="lg">
+            {{ statusOutBadge.label }}
+          </UiBadge>
         </div>
       </div>
 
-      <!-- Evidence -->
-      <div v-if="detail.image_in || detail.image_out" class="mt-4 pt-4 border-t border-gray-100">
-        <h4 class="text-sm font-semibold text-gray-900 mb-3">Bukti Absensi</h4>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div v-if="detail.image_in" class="space-y-2">
-            <span class="text-xs font-medium text-gray-500">Check-in</span>
-            <div class="aspect-square rounded-lg overflow-hidden border border-gray-200 bg-gray-50">
-              <img
-                :src="detail.image_in"
-                alt="Bukti Check-in"
-                class="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-              />
-            </div>
+      <!-- Check-in and check-out, each with its method and photo -->
+      <div class="grid grid-cols-2 gap-3 sm:gap-4">
+        <div
+          v-for="side in sides"
+          :key="side.label"
+          class="overflow-hidden rounded-xl border border-gray-200"
+        >
+          <div class="px-4 py-3">
+            <p class="text-xs text-gray-500">{{ side.label }}</p>
+            <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900">
+              {{ side.time ? formatTime(side.time) : '-' }}
+            </p>
+            <p class="mt-1 text-sm text-gray-600">
+              {{ side.time ? getMethodLabel(side.method) : 'Belum tercatat' }}
+              <template v-if="side.time && !isSameDay(side.time, detail.date)">
+                · {{ formatDayMonth(side.time) }}
+              </template>
+            </p>
           </div>
-          <div v-if="detail.image_out" class="space-y-2">
-            <span class="text-xs font-medium text-gray-500">Check-out</span>
-            <div class="aspect-square rounded-lg overflow-hidden border border-gray-200 bg-gray-50">
-              <img
-                :src="detail.image_out"
-                alt="Bukti Check-out"
-                class="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-              />
-            </div>
-          </div>
+          <a v-if="side.image" :href="side.image" target="_blank" rel="noopener">
+            <img
+              :src="side.image"
+              :alt="`Foto ${side.label}`"
+              class="aspect-4/3 w-full border-t border-gray-200 bg-gray-50 object-cover"
+            />
+          </a>
         </div>
       </div>
 
-      <!-- Correction Info -->
-      <div
-        v-if="detail.corrected_at || detail.correction_reason"
-        class="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg"
-      >
-        <div class="flex items-center gap-2 mb-1">
-          <PhWarning class="w-4 h-4 text-yellow-600" />
-          <span class="text-sm font-medium text-yellow-800">
-            {{ corrections.length ? 'Riwayat Koreksi' : 'Dikoreksi' }}
-          </span>
+      <!-- Other facts -->
+      <dl class="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
+        <div v-for="fact in facts" :key="fact.label" class="min-w-0">
+          <dt class="text-xs text-gray-500">{{ fact.label }}</dt>
+          <dd class="mt-0.5 text-sm font-medium break-words text-gray-900">{{ fact.value }}</dd>
         </div>
-        <p v-if="correctionsLoading" role="status" class="text-sm text-yellow-700">
+      </dl>
+
+      <!-- Corrections -->
+      <section v-if="detail.corrected_at || detail.correction_reason">
+        <h4 class="mb-3 text-sm font-semibold text-gray-900">
+          {{ corrections.length ? 'Riwayat Koreksi' : 'Dikoreksi' }}
+        </h4>
+        <p v-if="correctionsLoading" role="status" class="text-sm text-gray-500">
           Memuat riwayat koreksi...
         </p>
-        <ul v-else-if="corrections.length" class="divide-y divide-yellow-200">
-          <li v-for="log in corrections" :key="log.id" class="py-2 text-sm text-yellow-800">
-            <p class="text-xs text-yellow-700">
-              <span class="font-medium">{{ log.corrected_by_name || '-' }}</span> ·
-              {{ formatDateTime(log.created_at) }}
+        <ul v-else-if="corrections.length" class="space-y-3">
+          <li
+            v-for="log in corrections"
+            :key="log.id"
+            class="rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-700"
+          >
+            <p class="flex flex-wrap justify-between gap-x-4 text-xs text-gray-500">
+              <span class="font-medium text-gray-900">{{ log.corrected_by_name || '-' }}</span>
+              <span>{{ formatDateTime(log.created_at) }}</span>
             </p>
-            <p class="break-words">Alasan: {{ log.reason }}</p>
-            <p v-for="c in changes(log)" :key="c.label">
-              {{ c.label }}: {{ c.from }} → <span class="font-medium">{{ c.to }}</span>
-            </p>
+            <p class="mt-2 break-words">Alasan: {{ log.reason }}</p>
+            <div v-if="changes(log).length" class="mt-2 space-y-1 border-t border-gray-100 pt-2">
+              <p v-for="c in changes(log)" :key="c.label">
+                <span class="text-gray-500">{{ c.label }}:</span> {{ c.from }} →
+                <span class="font-medium text-gray-900">{{ c.to }}</span>
+              </p>
+            </div>
           </li>
         </ul>
-        <template v-else>
-          <p v-if="correctionsError" role="alert" class="text-sm text-red-600 mb-1">
+        <div v-else class="rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-700">
+          <p v-if="correctionsError" role="alert" class="mb-1 text-red-600">
             {{ correctionsError }}
           </p>
-          <p class="text-sm text-yellow-700">{{ detail.correction_reason }}</p>
-          <p v-if="detail.corrected_at" class="text-xs text-yellow-600 mt-1">
-            {{ formatTime(detail.corrected_at) }}
+          <p class="break-words">{{ detail.correction_reason }}</p>
+          <p v-if="detail.corrected_at" class="mt-1 text-xs text-gray-500">
+            {{ formatDateTime(detail.corrected_at) }}
           </p>
-        </template>
-      </div>
+        </div>
+      </section>
     </div>
   </UiModal>
 </template>

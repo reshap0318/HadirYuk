@@ -44,9 +44,9 @@ onMounted(() => {
 
 <template>
   <div class="mx-auto md:mx-4">
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-3xl font-bold text-gray-900">Shift Kerja</h1>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Shift Kerja</h1>
         <p class="hidden sm:block text-sm text-gray-600 mt-1">
           Kelola daftar shift kerja karyawan.
         </p>
@@ -59,10 +59,7 @@ onMounted(() => {
       </UiButton>
     </div>
 
-    <div
-      v-if="shiftStore.loading.Index"
-      class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
-    >
+    <div v-if="shiftStore.loading.Index" class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       <UiSkeleton
         v-for="i in shiftStore.indexData.pagination.page_size"
         :key="i"
@@ -79,7 +76,7 @@ onMounted(() => {
       title="Belum ada Shift"
       description="Silakan buat shift kerja baru untuk mulai mengatur jadwal karyawan."
     >
-      <UiButton v-permission="['shift.create']" size="lg" @click="openCreate">
+      <UiButton v-permission="['shift.create']" @click="openCreate">
         <template #icon>
           <PhPlus class="w-5 h-5" />
         </template>
@@ -88,14 +85,14 @@ onMounted(() => {
     </UiEmptyState>
 
     <template v-else>
-      <div class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+      <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <UiCard
           v-for="shift in shiftStore.indexData.items"
           :key="shift.id"
           :classes="{
-            wrapper: 'group hover:shadow-md transition-shadow h-full',
+            wrapper: 'h-full',
             card: 'h-full flex flex-col',
-            body: 'flex flex-col flex-1 p-6',
+            body: 'flex flex-col flex-1',
           }"
         >
           <div class="flex items-center gap-3">
@@ -106,22 +103,25 @@ onMounted(() => {
               <PhClock class="w-5 h-5" />
             </div>
             <div class="min-w-0 flex-1">
-              <h3 class="text-lg font-semibold text-gray-900 truncate">
+              <h3 class="text-base font-semibold text-gray-900 truncate">
                 {{ shift.name }}
               </h3>
-              <div class="flex items-center gap-2 text-sm text-gray-500">
-                <span>{{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}</span>
-                <span class="text-gray-300">•</span>
-                <span>{{ formatDuration(shift.break_duration) }}</span>
+              <div class="mt-0.5 text-sm text-gray-500">
+                <span class="font-medium tabular-nums text-gray-700"
+                  >{{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}</span
+                >
+                <span class="block text-xs sm:text-sm">
+                  {{ shift.break_duration ? 'Istirahat ' : ''
+                  }}{{ formatDuration(shift.break_duration) }}
+                </span>
               </div>
             </div>
-            <div
-              class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300 shrink-0"
-            >
+            <div class="flex items-center gap-1 shrink-0">
               <button
                 v-permission="['shift.update']"
                 class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
                 title="Edit"
+                aria-label="Edit"
                 @click="openEdit(shift)"
               >
                 <PhPencil class="w-5 h-5" />
@@ -130,6 +130,7 @@ onMounted(() => {
                 v-permission="['shift.delete']"
                 class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
                 title="Hapus"
+                aria-label="Hapus"
                 :disabled="shiftStore.loading.Delete"
                 @click="handleDelete(shift.id)"
               >
@@ -140,7 +141,7 @@ onMounted(() => {
         </UiCard>
       </div>
 
-      <div class="mt-8 flex justify-center">
+      <div class="mt-6 flex justify-center">
         <UiPagination
           :page="shiftStore.indexData.pagination.page"
           :total-pages="shiftStore.indexData.pagination.total_pages"

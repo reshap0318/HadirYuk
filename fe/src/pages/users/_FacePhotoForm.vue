@@ -71,7 +71,7 @@ defineExpose({
     <div class="text-xs text-gray-600 bg-gray-50 rounded-lg p-3">
       <p>Foto wajah digunakan untuk pengenalan wajah saat absensi.</p>
       <ul class="mt-1 list-disc list-inside space-y-0.5 text-gray-500">
-        <li>Format: JPG, PNG, WebP (Max 2 MB)</li>
+        <li>Format: JPG, PNG, WebP (maks. 2 MB)</li>
         <li>Pastikan wajah terlihat jelas dan menghadap kamera</li>
       </ul>
     </div>
@@ -90,7 +90,7 @@ defineExpose({
       >
         <span class="flex items-center gap-1.5">
           <PhUploadSimple :size="14" />
-          Upload File
+          Unggah File
         </span>
       </button>
       <button
@@ -113,7 +113,7 @@ defineExpose({
     <!-- Main Content: Side-by-side layout -->
     <div class="flex flex-col lg:flex-row gap-4">
       <!-- Left Column: Current Photo / Preview -->
-      <div class="lg:w-2/5 flex flex-col items-center">
+      <div v-if="currentPhoto || facePhotoPreview" class="lg:w-2/5 flex flex-col items-center">
         <!-- Current Face Photo -->
         <div v-if="currentPhoto && !facePhotoPreview" class="w-full">
           <label class="mb-1.5 block text-xs font-medium text-gray-700">Foto Saat Ini</label>
@@ -153,7 +153,7 @@ defineExpose({
       </div>
 
       <!-- Right Column: Upload/Camera -->
-      <div class="lg:w-3/5">
+      <div class="min-w-0 flex-1">
         <!-- Upload Tab Content -->
         <div v-if="activeTab === 'upload'">
           <FormFile

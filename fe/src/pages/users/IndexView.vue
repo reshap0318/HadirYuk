@@ -6,6 +6,7 @@ import {
   UiEmptyState,
   UiSkeleton,
   UiDropdown,
+  UiBadge,
 } from '@/components/utils'
 import FormModal from './FormModal.vue'
 import FacePhotoModal from './FacePhotoModal.vue'
@@ -16,9 +17,6 @@ import {
   PhPlus,
   PhPencil,
   PhTrash,
-  PhEnvelope,
-  PhCalendar,
-  PhCrown,
   PhDotsThreeVertical,
   PhIdentificationCard,
 } from '@phosphor-icons/vue'
@@ -79,26 +77,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto md:mx-8">
+  <div class="mx-auto md:mx-4">
     <!-- Header Section -->
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-3xl font-bold text-gray-900">Users</h1>
-        <p class="hidden sm:block text-sm text-gray-600 mt-1">Kelola daftar user dalam sistem.</p>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Pengguna</h1>
+        <p class="hidden sm:block text-sm text-gray-600 mt-1">
+          Kelola daftar pengguna dalam sistem.
+        </p>
       </div>
       <UiButton size="sm" @click="openCreate">
         <template #icon>
           <PhPlus class="w-4 h-4" />
         </template>
-        Tambah User
+        Tambah Pengguna
       </UiButton>
     </div>
 
     <!-- Loading State -->
-    <div
-      v-if="userStore.loading.Index"
-      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
-    >
+    <div v-if="userStore.loading.Index" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       <UiSkeleton
         v-for="i in userStore.indexData.pagination.page_size"
         :key="i"
@@ -113,27 +110,26 @@ onMounted(() => {
     <UiEmptyState
       v-else-if="userStore.indexData.items.length === 0"
       :icon="PhPlus"
-      title="Belum ada User"
-      description="Silakan buat user baru untuk mulai mengelola akses pengguna."
+      title="Belum ada pengguna"
+      description="Silakan buat pengguna baru untuk mulai mengelola akses pengguna."
     >
-      <UiButton size="lg" @click="openCreate">
+      <UiButton @click="openCreate">
         <template #icon>
           <PhPlus class="w-5 h-5" />
         </template>
-        Buat User Pertama
+        Buat Pengguna Pertama
       </UiButton>
     </UiEmptyState>
 
     <!-- Data List -->
     <template v-else>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <UiCard
           v-for="(user, index) in userStore.indexData.items"
           :key="user.id"
           :classes="{
             wrapper: 'h-full relative overflow-visible',
-            card: 'group hover:shadow-md transition-all duration-200 h-full border-t-4 border-blue-500 !overflow-visible',
-            body: 'p-4',
+            card: 'h-full !overflow-visible',
           }"
         >
           <!-- Content -->
@@ -158,18 +154,16 @@ onMounted(() => {
                 </div>
               </div>
               <div class="min-w-0 flex-1">
-                <h3 class="text-sm font-semibold text-gray-900 truncate">
+                <h3 class="text-base font-semibold text-gray-900 truncate">
                   {{ user.name }}
                 </h3>
-                <p class="text-xs text-gray-500 truncate flex items-center gap-1 leading-none">
-                  <PhEnvelope class="w-3 h-3 shrink-0 mt-0.5" />
-                  <span class="truncate">{{ user.email }}</span>
-                </p>
+                <p class="truncate text-sm text-gray-500">{{ user.email }}</p>
               </div>
               <!-- Dropdown Menu -->
               <UiDropdown placement="bottom-right">
                 <template #trigger="{ toggle }">
                   <button
+                    :aria-label="`Menu ${user.name}`"
                     class="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
                     @click="toggle"
                   >
@@ -218,44 +212,18 @@ onMounted(() => {
               </UiDropdown>
             </div>
 
-            <!-- Divider -->
-            <div class="my-3 border-t border-gray-100"></div>
-
-            <!-- Info Section -->
-            <div class="space-y-3">
-              <!-- Joined Date -->
-              <div class="flex items-center gap-2 text-xs">
-                <div
-                  class="flex items-center justify-center w-6 h-6 rounded-md bg-gray-100 text-gray-500 shrink-0"
-                >
-                  <PhCalendar class="w-3.5 h-3.5" />
-                </div>
-                <span class="text-gray-600">{{ formatDate(user.created_at) }}</span>
+            <div class="mt-4 flex items-end justify-between gap-3 border-t border-gray-100 pt-3">
+              <div v-if="user.roles?.length" class="flex min-w-0 flex-wrap gap-1.5">
+                <UiBadge v-for="role in user.roles.slice(0, 2)" :key="role.id">
+                  {{ role.name }}
+                </UiBadge>
+                <UiBadge v-if="user.roles.length > 2" color="neutral">
+                  +{{ user.roles.length - 2 }}
+                </UiBadge>
               </div>
-
-              <!-- Roles -->
-              <div v-if="user.roles?.length" class="flex items-center gap-2">
-                <div
-                  class="flex items-center justify-center w-6 h-6 rounded-md bg-blue-100 text-blue-600 shrink-0"
-                >
-                  <PhCrown class="w-3.5 h-3.5" />
-                </div>
-                <div class="flex flex-wrap gap-1 min-w-0 flex-1">
-                  <span
-                    v-for="role in user.roles.slice(0, 2)"
-                    :key="role.id"
-                    class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100 truncate"
-                  >
-                    {{ role.name }}
-                  </span>
-                  <span
-                    v-if="user.roles.length > 2"
-                    class="inline-flex items-center px-1.5 py-0.5 rounded-md text-xs font-medium bg-gray-100 text-gray-500"
-                  >
-                    +{{ user.roles.length - 2 }}
-                  </span>
-                </div>
-              </div>
+              <span class="ml-auto text-xs whitespace-nowrap text-gray-500">
+                Dibuat {{ formatDate(user.created_at) }}
+              </span>
             </div>
           </div>
         </UiCard>

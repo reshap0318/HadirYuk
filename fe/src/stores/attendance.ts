@@ -513,7 +513,7 @@ export const useAttendanceStore = defineStore('attendance', () => {
     }
 
     if (!shift) {
-      swal.error('Gagal', 'Tidak ada shift yang applicable saat ini.')
+      swal.error('Gagal', 'Tidak ada shift yang berlaku saat ini.')
       return false
     }
 

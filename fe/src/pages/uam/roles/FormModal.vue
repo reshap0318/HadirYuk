@@ -105,7 +105,7 @@ defineExpose({ show, close })
           v-model="roleStore.form.name"
           name="name"
           label="Nama Role"
-          placeholder="e.g. Admin"
+          placeholder="Contoh: Admin"
           :validation="v$.name"
         />
 
@@ -119,16 +119,20 @@ defineExpose({ show, close })
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-2">Permissions</label>
-          <div class="max-h-48 overflow-y-auto border border-gray-200 rounded-lg scrollbar-thin">
+          <div class="max-h-72 overflow-y-auto border border-gray-200 rounded-lg scrollbar-thin">
             <div v-if="permissionsLoading" class="p-3 text-sm text-gray-400 text-center">
               Memuat permissions...
             </div>
             <template v-else>
-              <div v-for="(perms, group) in groupedPermissions" :key="group" class="p-3">
-                <h4 class="text-sm font-bold text-gray-800 bg-gray-100 px-2 py-1 rounded mb-2">
+              <div
+                v-for="(perms, group) in groupedPermissions"
+                :key="group"
+                class="border-b border-gray-100 p-4 last:border-b-0"
+              >
+                <h4 class="mb-2 text-sm font-semibold text-gray-900">
                   {{ group }}
                 </h4>
-                <div class="grid grid-cols-2 gap-x-4 gap-y-1">
+                <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2">
                   <label
                     v-for="perm in perms"
                     :key="perm.id"

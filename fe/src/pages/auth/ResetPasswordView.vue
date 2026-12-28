@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { FormPassword, UiButton, UiCard } from '@/components/utils'
+import AuthShell from './AuthShell.vue'
+import { FormPassword, UiButton } from '@/components/utils'
 import { ref, computed, onMounted } from 'vue'
 import useVuelidate from '@vuelidate/core'
-import { required, minLength, sameAs } from '@vuelidate/validators'
+import { required, minLength, sameAs } from '@/helpers/validators'
 import swal from '@/plugins/swal'
 import { useAuthStore } from '@/stores/auth'
 import { useRouter, useRoute } from 'vue-router'
-import { PhLock } from '@phosphor-icons/vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -63,41 +63,33 @@ async function handleResetPassword() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-gray-100">
-    <UiCard :padded="false" :classes="{ card: 'p-8' }" class="max-w-md w-full">
-      <template #header>
-        <h2 class="mb-2 text-center text-2xl font-bold text-gray-800">Reset Password</h2>
-        <p class="mb-6 text-center text-sm text-gray-500">Silakan masukkan kata sandi baru Anda.</p>
-      </template>
-      <form @submit.prevent="handleResetPassword">
-        <FormPassword
-          v-model="formData.password"
-          label="Password Baru"
-          placeholder="••••••••"
-          class="mb-4"
-          :validation="v$.password"
-          :leading-icon="PhLock"
-        />
+  <AuthShell title="Reset Password" description="Silakan masukkan kata sandi baru Anda.">
+    <form @submit.prevent="handleResetPassword">
+      <FormPassword
+        v-model="formData.password"
+        label="Password Baru"
+        placeholder="••••••••"
+        class="mb-4"
+        :validation="v$.password"
+      />
 
-        <FormPassword
-          v-model="formData.confirmPassword"
-          label="Konfirmasi Password"
-          placeholder="••••••••"
-          class="mb-6"
-          :validation="v$.confirmPassword"
-          :leading-icon="PhLock"
-        />
+      <FormPassword
+        v-model="formData.confirmPassword"
+        label="Konfirmasi Password"
+        placeholder="••••••••"
+        class="mb-6"
+        :validation="v$.confirmPassword"
+      />
 
-        <UiButton type="submit" full-width :loading="isLoading" class="mb-4">
-          Simpan Kata Sandi
-        </UiButton>
+      <UiButton type="submit" full-width :loading="isLoading" class="mb-4">
+        Simpan Kata Sandi
+      </UiButton>
 
-        <div class="text-center text-sm">
-          <router-link to="/login" class="text-primary-600 hover:text-primary-700 font-medium">
-            Kembali ke Login
-          </router-link>
-        </div>
-      </form>
-    </UiCard>
-  </div>
+      <div class="text-center text-sm">
+        <router-link to="/login" class="text-primary-600 hover:text-primary-700 font-medium">
+          Kembali ke Login
+        </router-link>
+      </div>
+    </form>
+  </AuthShell>
 </template>

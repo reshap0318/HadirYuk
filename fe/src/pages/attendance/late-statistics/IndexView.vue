@@ -86,10 +86,10 @@ onMounted(() => {
 <template>
   <div class="mx-auto md:mx-4">
     <!-- Header -->
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Statistik Keterlambatan</h1>
-        <p class="hidden sm:block text-sm text-gray-600 mt-1">Analisis keterlambatan karyawan.</p>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Statistik Keterlambatan</h1>
+        <p class="mt-1 hidden text-sm text-gray-600 sm:block">Analisis keterlambatan karyawan.</p>
       </div>
       <UiButton size="sm" outline @click="showFilters = !showFilters">
         <template #icon>
@@ -100,19 +100,25 @@ onMounted(() => {
     </div>
 
     <!-- Filters -->
-    <UiCard v-if="showFilters" class="mb-6">
+    <UiCard v-if="showFilters" class="mb-4">
       <div class="grid gap-4 sm:grid-cols-3">
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal Mulai</label>
+          <label for="late-date-from" class="block text-sm font-medium text-gray-700 mb-1"
+            >Tanggal Mulai</label
+          >
           <input
+            id="late-date-from"
             v-model="dateFrom"
             type="date"
             class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
           />
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal Akhir</label>
+          <label for="late-date-to" class="block text-sm font-medium text-gray-700 mb-1"
+            >Tanggal Akhir</label
+          >
           <input
+            id="late-date-to"
             v-model="dateTo"
             type="date"
             class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -120,14 +126,14 @@ onMounted(() => {
         </div>
         <div class="flex items-end gap-2">
           <UiButton size="sm" @click="applyFilters">Terapkan</UiButton>
-          <UiButton size="sm" outline @click="resetFilters">Reset</UiButton>
+          <UiButton size="sm" outline variant="secondary" @click="resetFilters">Reset</UiButton>
         </div>
       </div>
     </UiCard>
 
     <!-- Loading -->
     <div v-if="attendanceStore.loading.LateStats" class="space-y-4">
-      <div class="grid gap-4 sm:grid-cols-3">
+      <div class="grid grid-cols-3 gap-2 sm:gap-4">
         <UiCard v-for="i in 3" :key="i">
           <UiSkeleton class="h-4 w-24 mb-2" />
           <UiSkeleton class="h-8 w-16" />
@@ -140,50 +146,75 @@ onMounted(() => {
     </div>
 
     <!-- Stats Cards -->
-    <div v-else-if="lateStats" class="space-y-6">
-      <div class="grid gap-4 sm:grid-cols-3">
-        <UiCard>
-          <div class="text-sm text-gray-600">Total Keterlambatan</div>
-          <div class="text-2xl font-bold text-yellow-600 mt-1">
-            {{ lateStats.total_late_days }} hari
-          </div>
+    <div v-else-if="lateStats" class="space-y-4">
+      <div class="grid grid-cols-3 gap-2 sm:gap-4">
+        <UiCard
+          :padded="false"
+          :classes="{ card: 'h-full', body: 'flex h-full flex-col p-3 sm:p-5' }"
+        >
+          <p class="text-xs text-gray-500">Total Keterlambatan</p>
+          <p class="mt-auto pt-1 text-xl font-bold text-gray-900 sm:text-2xl">
+            <span class="whitespace-nowrap">{{ lateStats.total_late_days }}</span>
+            <span class="block text-xs font-medium text-gray-500 sm:ml-1 sm:inline sm:text-sm">
+              hari
+            </span>
+          </p>
         </UiCard>
-        <UiCard>
-          <div class="text-sm text-gray-600">Rata-rata Telat</div>
-          <div class="text-2xl font-bold text-orange-600 mt-1">
-            {{ Math.round(lateStats.avg_late_minutes) }} menit
-          </div>
+        <UiCard
+          :padded="false"
+          :classes="{ card: 'h-full', body: 'flex h-full flex-col p-3 sm:p-5' }"
+        >
+          <p class="text-xs text-gray-500">Rata-rata Telat</p>
+          <p class="mt-auto pt-1 text-xl font-bold text-gray-900 sm:text-2xl">
+            <span class="whitespace-nowrap">{{ Math.round(lateStats.avg_late_minutes) }}</span>
+            <span class="block text-xs font-medium text-gray-500 sm:ml-1 sm:inline sm:text-sm">
+              menit
+            </span>
+          </p>
         </UiCard>
-        <UiCard>
-          <div class="text-sm text-gray-600">Total Menit Telat</div>
-          <div class="text-2xl font-bold text-red-600 mt-1">
-            {{ lateStats.trend.reduce((sum, t) => sum + t.total_minutes, 0) }} menit
-          </div>
+        <UiCard
+          :padded="false"
+          :classes="{ card: 'h-full', body: 'flex h-full flex-col p-3 sm:p-5' }"
+        >
+          <p class="text-xs text-gray-500">Total Menit Telat</p>
+          <p class="mt-auto pt-1 text-xl font-bold text-gray-900 sm:text-2xl">
+            <span class="whitespace-nowrap">{{
+              lateStats.trend.reduce((sum, t) => sum + t.total_minutes, 0)
+            }}</span>
+            <span class="block text-xs font-medium text-gray-500 sm:ml-1 sm:inline sm:text-sm">
+              menit
+            </span>
+          </p>
         </UiCard>
       </div>
 
       <!-- Trend Chart (simple bar chart) -->
-      <UiCard v-if="lateStats.trend.length > 0">
-        <h3 class="text-lg font-semibold mb-4 flex items-center gap-2">
-          <PhChartLineUp class="w-5 h-5" />
+      <UiCard v-if="lateStats.trend.length > 0" :padded="false" :classes="{ body: 'p-5' }">
+        <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-900">
+          <PhChartLineUp class="h-4 w-4" />
           Tren Keterlambatan
         </h3>
-        <div class="space-y-2">
+        <div>
           <div
             v-for="t in lateStats.trend.slice().sort((a, b) => a.date.localeCompare(b.date))"
             :key="t.date"
-            class="flex items-center gap-3"
+            class="flex items-center gap-3 py-1"
+            :title="`${formatDate(t.date)}: ${t.late_count}x, ${t.total_minutes} menit`"
           >
-            <span class="text-xs text-gray-500 w-24">{{ formatDate(t.date) }}</span>
-            <div class="flex-1 bg-gray-100 rounded-full h-4 overflow-hidden">
+            <span class="w-20 shrink-0 text-xs whitespace-nowrap text-gray-500">{{
+              formatDate(t.date)
+            }}</span>
+            <div class="h-2 flex-1 overflow-hidden rounded-full bg-gray-100">
               <div
-                class="h-full bg-yellow-500 rounded-full transition-all"
+                class="h-full rounded-r-full bg-amber-500 transition-all"
                 :style="{
                   width: `${Math.min((t.late_count / Math.max(...lateStats.trend.map((x) => x.late_count))) * 100, 100)}%`,
                 }"
               ></div>
             </div>
-            <span class="text-xs font-medium w-16 text-right">{{ t.late_count }}x</span>
+            <span class="w-8 shrink-0 text-right text-xs font-medium text-gray-900 tabular-nums"
+              >{{ t.late_count }}x</span
+            >
           </div>
         </div>
       </UiCard>

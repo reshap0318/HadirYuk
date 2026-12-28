@@ -97,7 +97,7 @@ func InternalServerError(c *gin.Context, message string) {
 func ValidationResponse(c *gin.Context, errorsMap map[string][]string) {
 	resp := Response{
 		Code:    http.StatusUnprocessableEntity,
-		Message: "The given data was invalid.",
+		Message: "Isian belum lengkap atau tidak valid.",
 		Errors:  errorsMap,
 	}
 	c.JSON(http.StatusUnprocessableEntity, resp)

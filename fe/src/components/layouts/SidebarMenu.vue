@@ -80,7 +80,10 @@ const handleMouseLeave = () => {
       // Desktop (md+): always visible, no translate
       'md:translate-x-0',
       // Shadow: overlay shadow when collapsed+hovered, normal shadow otherwise
-      isCollapsed && isHovered ? 'shadow-[4px_0_24px_rgba(0,0,0,0.4)]' : 'shadow-2xl',
+      // (a hidden sidebar on phones must not leave its shadow on the page edge)
+      isCollapsed && isHovered
+        ? 'shadow-[4px_0_24px_rgba(0,0,0,0.4)]'
+        : isOpen && 'max-md:shadow-2xl',
     ]"
     @mouseenter="handleMouseEnter"
     @mouseleave="handleMouseLeave"

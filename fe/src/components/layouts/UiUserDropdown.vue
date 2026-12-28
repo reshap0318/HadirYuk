@@ -166,7 +166,7 @@ onUnmounted(() => {
             >
               <PhUser class="w-4 h-4 text-blue-500" />
             </div>
-            <span class="font-medium">Profile</span>
+            <span class="font-medium">Profil</span>
           </router-link>
         </div>
 
@@ -178,7 +178,7 @@ onUnmounted(() => {
             @click="handleLogout"
           >
             <PhSignOut class="w-4 h-4" />
-            <span>Log out</span>
+            <span>Keluar</span>
           </button>
         </div>
       </div>

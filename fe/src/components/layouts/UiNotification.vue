@@ -154,6 +154,7 @@ onUnmounted(() => {
   <div class="relative">
     <button
       type="button"
+      aria-label="Notifikasi"
       class="relative p-2 rounded-full hover:bg-gray-100 transition-colors"
       @click.stop="toggle"
     >
@@ -177,14 +178,14 @@ onUnmounted(() => {
       <div
         v-if="isOpen"
         v-click-outside="close"
-        class="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden"
+        class="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl max-sm:fixed max-sm:inset-x-4 max-sm:top-12 max-sm:w-auto"
         @click.stop
       >
         <!-- Header -->
         <div class="px-4 py-3 bg-linear-to-br from-gray-50 to-white border-b border-gray-100">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-semibold text-gray-900">
-              Notifications
+              Notifikasi
               <span
                 v-if="unreadCount > 0"
                 class="ml-1.5 px-2 py-0.5 text-xs font-medium bg-red-100 text-red-600 rounded-full"
@@ -196,18 +197,11 @@ onUnmounted(() => {
               <button
                 v-if="displayNotifications.length > 0"
                 class="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-                title="Mark all as read"
+                title="Tandai semua sudah dibaca"
+                aria-label="Tandai semua sudah dibaca"
                 @click="handleMarkAllRead"
               >
                 <PhCheck class="h-4 w-4" />
-              </button>
-              <button
-                v-if="displayNotifications.length > 0"
-                class="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                title="Clear all"
-                @click="notificationStore.fetchNotifications()"
-              >
-                <PhTrash class="h-4 w-4" />
               </button>
             </div>
           </div>

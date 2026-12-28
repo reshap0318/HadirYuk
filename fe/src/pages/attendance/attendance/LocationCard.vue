@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiCard, UiButton } from '@/components/utils'
+import { UiCard, UiButton, UiBadge } from '@/components/utils'
 import { PhBuildingOffice, PhNavigationArrow } from '@phosphor-icons/vue'
 
 defineProps<{
@@ -15,46 +15,44 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <UiCard :classes="{ body: 'p-3' }">
-    <div v-if="nearestOffice" class="space-y-2">
-      <div class="flex items-center gap-2">
-        <div class="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
-          <PhBuildingOffice class="w-4 h-4 text-blue-600" />
+  <UiCard :padded="false" :classes="{ body: 'p-5' }">
+    <div v-if="nearestOffice" class="space-y-3">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50">
+          <PhBuildingOffice class="h-5 w-5 text-blue-600" />
         </div>
-        <div class="flex-1 min-w-0">
-          <p class="text-[11px] text-gray-500">Kantor</p>
-          <p class="text-xs font-semibold text-gray-900 truncate">
-            {{ nearestOffice.name }}
-            <span class="text-[10px] text-gray-400 ml-1">
-              ({{ nearestOffice.radius_meters }}m)
-            </span>
-          </p>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs text-gray-500">Kantor</p>
+          <p class="truncate text-sm font-medium text-gray-900">{{ nearestOffice.name }}</p>
         </div>
+        <UiBadge :color="isInsideRadius ? 'success' : 'danger'">
+          {{ isInsideRadius ? 'Dalam area' : 'Luar area' }}
+        </UiBadge>
       </div>
 
-      <div class="grid grid-cols-2 gap-2">
-        <div class="p-2 rounded-lg bg-gray-50">
-          <p class="text-[10px] text-gray-500 mb-0.5">Jarak</p>
-          <p class="text-sm font-bold text-gray-900">{{ distanceText }}</p>
+      <div class="grid grid-cols-2 gap-3 border-t border-gray-100 pt-3">
+        <div>
+          <p class="text-xs text-gray-500">Jarak</p>
+          <p class="text-sm font-medium whitespace-nowrap text-gray-900">{{ distanceText }}</p>
         </div>
-        <div class="p-2 rounded-lg bg-gray-50">
-          <p class="text-[10px] text-gray-500 mb-0.5">Status</p>
-          <p class="text-sm font-bold" :class="isInsideRadius ? 'text-green-600' : 'text-red-600'">
-            {{ isInsideRadius ? 'Dalam area ✅' : 'Luar area ❌' }}
+        <div>
+          <p class="text-xs text-gray-500">Radius</p>
+          <p class="text-sm font-medium whitespace-nowrap text-gray-900">
+            {{ nearestOffice.radius_meters }} meter
           </p>
         </div>
       </div>
     </div>
 
-    <div v-else class="text-center py-3">
+    <div v-else class="py-3 text-center">
       <p class="text-xs text-gray-500">Mendeteksi lokasi...</p>
     </div>
 
-    <div v-if="geolocationError" class="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg">
-      <p class="text-[10px] text-red-700">{{ geolocationError }}</p>
-      <UiButton size="sm" outline variant="danger" class="mt-1.5" @click="emit('retry-location')">
+    <div v-if="geolocationError" class="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
+      <p class="text-xs text-red-700">{{ geolocationError }}</p>
+      <UiButton size="sm" outline variant="danger" class="mt-2" @click="emit('retry-location')">
         <template #icon>
-          <PhNavigationArrow class="w-3 h-3" />
+          <PhNavigationArrow class="h-3 w-3" />
         </template>
         Coba Lagi
       </UiButton>

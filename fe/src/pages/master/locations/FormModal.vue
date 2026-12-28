@@ -91,7 +91,7 @@ defineExpose({ show, close })
           v-model="locationStore.form.name"
           name="name"
           label="Nama Lokasi"
-          placeholder="e.g. Kantor Pusat"
+          placeholder="Contoh: Kantor Pusat"
           :validation="v$.name"
         />
 

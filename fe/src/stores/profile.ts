@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 import { get, post, put, type IApiResponse } from '@/plugins/axios'
-import { required, email, minLength, helpers } from '@vuelidate/validators'
+import { required, email, minLength, helpers } from '@/helpers/validators'
 import { useFormError } from '@/composables/useFormError'
 import { uploadFile } from '@/helpers/upload'
 import swal from '@/plugins/swal'
@@ -145,7 +145,7 @@ export const useProfileStore = defineStore('profile', () => {
       form.password_confirmation = ''
       form.avatar = null
 
-      swal.success('Berhasil', 'Profile berhasil diperbarui.')
+      swal.success('Berhasil', 'Profil berhasil diperbarui.')
     } finally {
       loading.value.Update = false
     }

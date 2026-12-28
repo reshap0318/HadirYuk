@@ -8,7 +8,7 @@ import { useShiftStore } from '@/stores/shift'
 import { useFormError } from '@/composables/useFormError'
 import type { IUser } from '@/stores/user'
 import type { IShift } from '@/stores/shift'
-import { required, helpers } from '@vuelidate/validators'
+import { required, helpers } from '@/helpers/validators'
 import { PhClock, PhCalendar } from '@phosphor-icons/vue'
 import { formatDateForInput } from '@/helpers/date'
 

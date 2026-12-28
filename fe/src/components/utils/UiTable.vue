@@ -1,7 +1,8 @@
 <template>
   <div class="w-full overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-    <table class="w-full text-left text-sm text-gray-900">
-      <thead class="bg-slate-50 text-gray-900 border-b border-gray-200">
+    <!-- on phones every row is a card with labelled values, so nothing hides behind sideways scrolling -->
+    <table class="w-full text-left text-sm text-gray-900 max-md:block">
+      <thead class="border-b border-gray-200 bg-slate-50 text-gray-600 max-md:hidden">
         <tr>
           <th
             v-for="(col, idx) in columns"
@@ -60,32 +61,36 @@
           </th>
         </tr>
       </thead>
-      <tbody>
-        <tr v-if="isLoading">
-          <td :colspan="columns.length" class="whitespace-nowrap px-4 py-6 text-center">
+      <tbody class="max-md:block">
+        <tr v-if="isLoading" class="max-md:block">
+          <td
+            :colspan="columns.length"
+            class="max-md:block whitespace-nowrap px-4 py-6 text-center"
+          >
             <div class="mx-3">
               <UiSkeleton v-for="i in 2" :key="i" variant="text" />
             </div>
           </td>
         </tr>
-        <tr v-else-if="!datas || datas.length === 0">
-          <td :colspan="columns.length" class="px-4 py-8 text-center text-gray-500">
+        <tr v-else-if="!datas || datas.length === 0" class="max-md:block">
+          <td :colspan="columns.length" class="max-md:block px-4 py-8 text-center text-gray-500">
             <slot name="empty">Tidak ada data ditampilkan.</slot>
           </td>
         </tr>
         <template v-else>
           <template v-for="(row, rowIndex) in datas" :key="rowIndex">
             <tr
-              class="border-b border-gray-100 hover:bg-gray-50 transition-colors"
+              class="border-b border-gray-100 transition-colors last:border-b-0 hover:bg-gray-50 max-md:grid max-md:grid-cols-3 max-md:gap-x-3 max-md:gap-y-3 max-md:p-4"
               :class="[row.class, expand ? 'cursor-pointer' : '']"
               @click="expandToggle(rowIndex)"
             >
               <td
                 v-for="col in columns"
                 :key="String(col.data)"
-                class="px-4 py-4"
+                class="px-4 py-3 md:whitespace-nowrap max-md:min-w-0 max-md:p-0"
                 :class="col.class"
               >
+                <div class="mb-0.5 text-xs text-gray-500 md:hidden">{{ col.title }}</div>
                 <slot
                   :name="String(col.data)"
                   :value="getValue(row[col.data])"
@@ -96,8 +101,11 @@
                 </slot>
               </td>
             </tr>
-            <tr v-if="expand && expandRow[rowIndex]" class="border-b border-gray-100 bg-gray-50/50">
-              <td :colspan="columns.length" class="p-4">
+            <tr
+              v-if="expand && expandRow[rowIndex]"
+              class="border-b border-gray-100 bg-gray-50/50 max-md:block"
+            >
+              <td :colspan="columns.length" class="p-4 max-md:block">
                 <slot name="expandedCol" :value="row" :index="rowIndex"></slot>
               </td>
             </tr>

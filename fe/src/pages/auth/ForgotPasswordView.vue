@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { FormInput, UiButton, UiCard } from '@/components/utils'
+import AuthShell from './AuthShell.vue'
+import { FormInput, UiButton } from '@/components/utils'
 import { ref } from 'vue'
-import { required, email } from '@vuelidate/validators'
+import { required, email } from '@/helpers/validators'
 import { useAuthStore } from '@/stores/auth'
 import { useRouter } from 'vue-router'
 import { PhEnvelope } from '@phosphor-icons/vue'
@@ -41,35 +42,30 @@ async function handleForgotPassword() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-gray-100">
-    <UiCard :padded="false" :classes="{ card: 'p-8' }" class="max-w-md w-full">
-      <template #header>
-        <h2 class="mb-2 text-center text-2xl font-bold text-gray-800">Lupa Password</h2>
-        <p class="mb-6 text-center text-sm text-gray-500">
-          Masukkan email Anda dan kami akan mengirimkan tautan untuk mengatur ulang kata sandi.
-        </p>
-      </template>
-      <form @submit.prevent="handleForgotPassword">
-        <FormInput
-          v-model="formData.email"
-          label="Email"
-          type="email"
-          class="mb-6"
-          placeholder="admin@example.com"
-          :validation="v$.email"
-          :leading-icon="PhEnvelope"
-        />
+  <AuthShell
+    title="Lupa Password"
+    description="Masukkan email Anda dan kami akan mengirimkan tautan untuk mengatur ulang kata sandi."
+  >
+    <form @submit.prevent="handleForgotPassword">
+      <FormInput
+        v-model="formData.email"
+        label="Email"
+        type="email"
+        class="mb-6"
+        placeholder="admin@example.com"
+        :validation="v$.email"
+        :prefix-icon="PhEnvelope"
+      />
 
-        <UiButton type="submit" full-width :loading="isLoading" class="mb-4">
-          Kirim Tautan Reset
-        </UiButton>
+      <UiButton type="submit" full-width :loading="isLoading" class="mb-4">
+        Kirim Tautan Reset
+      </UiButton>
 
-        <div class="text-center text-sm">
-          <router-link to="/login" class="text-primary-600 hover:text-primary-700 font-medium">
-            Kembali ke Login
-          </router-link>
-        </div>
-      </form>
-    </UiCard>
-  </div>
+      <div class="text-center text-sm">
+        <router-link to="/login" class="text-primary-600 hover:text-primary-700 font-medium">
+          Kembali ke Login
+        </router-link>
+      </div>
+    </form>
+  </AuthShell>
 </template>

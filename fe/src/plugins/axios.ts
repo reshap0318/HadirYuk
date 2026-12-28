@@ -76,14 +76,14 @@ api.interceptors.response.use(
     if (!error.response) {
       if (!shouldHideAll && !config?.hideErrorNetwork) {
         if (error.code === 'ECONNABORTED') {
-          swal.error('Timeout', 'Request timed out. Please check your connection and try again.')
+          swal.error('Koneksi Lambat', 'Server terlalu lama menjawab. Coba lagi.')
         } else if (error.message === 'Network Error') {
           swal.error(
-            'Network Error',
-            'Unable to connect to the server. Please check your internet connection.',
+            'Tidak Terhubung',
+            'Server tidak bisa dihubungi. Periksa koneksi internet Anda.',
           )
         } else {
-          swal.error('Error', 'An unexpected error occurred. Please try again.')
+          swal.error('Gagal', 'Terjadi kesalahan. Coba lagi.')
         }
       }
       return Promise.reject(error)
@@ -100,7 +100,7 @@ api.interceptors.response.use(
     switch (status) {
       case 400:
         if (!config?.hideError400) {
-          swal.error('Bad Request', message || 'Invalid request. Please check your input.')
+          swal.error('Gagal', message || 'Permintaan tidak valid. Periksa isian Anda.')
         }
         break
 
@@ -112,36 +112,34 @@ api.interceptors.response.use(
         ) {
           if (!isHandling401 && !useAuthStore().reloadIfReplaced()) {
             isHandling401 = true
-            swal
-              .error('Unauthorized', message || 'Session expired. Please login again.')
-              .then(() => {
-                const authStore = useAuthStore()
-                authStore.logout().finally(() => {
-                  isHandling401 = false
-                  if (!window.location.pathname.includes('/login')) {
-                    window.location.href = '/login'
-                  }
-                })
+            swal.error('Sesi Berakhir', message || 'Silakan login lagi.').then(() => {
+              const authStore = useAuthStore()
+              authStore.logout().finally(() => {
+                isHandling401 = false
+                if (!window.location.pathname.includes('/login')) {
+                  window.location.href = '/login'
+                }
               })
+            })
           }
         }
         break
 
       case 403:
         if (!config?.hideError403) {
-          swal.error('Forbidden', message || 'You do not have permission to access this resource.')
+          swal.error('Akses Ditolak', 'Anda tidak punya izin untuk ini.')
         }
         break
 
       case 404:
         if (!config?.hideError404) {
-          swal.error('Not Found', message || 'The requested resource was not found.')
+          swal.error('Tidak Ditemukan', message || 'Data tidak ditemukan.')
         }
         break
 
       case 409:
         if (!config?.hideError409) {
-          swal.error('Conflict', message || 'This action conflicts with existing data.')
+          swal.error('Gagal', message || 'Data ini bentrok dengan data yang sudah ada.')
         }
         break
 
@@ -154,51 +152,39 @@ api.interceptors.response.use(
 
       case 429:
         if (!config?.hideError429) {
-          swal.error(
-            'Too Many Requests',
-            message || 'You are making too many requests. Please wait a moment and try again.',
-          )
+          swal.error('Terlalu Banyak Permintaan', message || 'Tunggu sebentar, lalu coba lagi.')
         }
         break
 
       case 500:
         if (!config?.hideError500) {
-          swal.error('Server Error', message || 'Internal server error. Please try again later.')
+          swal.error('Gagal', message || 'Terjadi kesalahan di server. Coba lagi nanti.')
         }
         break
 
       case 502:
         if (!config?.hideError502) {
-          swal.error(
-            'Bad Gateway',
-            message || 'The server is temporarily unavailable. Please try again later.',
-          )
+          swal.error('Server Tidak Tersedia', message || 'Coba lagi beberapa saat lagi.')
         }
         break
 
       case 503:
         if (!config?.hideError503) {
-          swal.error(
-            'Service Unavailable',
-            message || 'The service is currently unavailable. Please try again later.',
-          )
+          swal.error('Server Tidak Tersedia', message || 'Coba lagi beberapa saat lagi.')
         }
         break
 
       case 504:
         if (!config?.hideError504) {
-          swal.error(
-            'Gateway Timeout',
-            message || 'The server took too long to respond. Please try again later.',
-          )
+          swal.error('Koneksi Lambat', message || 'Server terlalu lama menjawab. Coba lagi nanti.')
         }
         break
 
       default:
         if (status >= 500) {
-          swal.error('Server Error', message || 'An unexpected server error occurred.')
+          swal.error('Gagal', message || 'Terjadi kesalahan di server.')
         } else if (status >= 400) {
-          swal.error(`Error ${status}`, message || 'An unexpected error occurred.')
+          swal.error(`Error ${status}`, message || 'Terjadi kesalahan. Coba lagi.')
         }
         break
     }

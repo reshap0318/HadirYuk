@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { FormInput, FormPassword, UiButton, UiCard } from '@/components/utils'
+import AuthShell from './AuthShell.vue'
+import { FormInput, FormPassword, UiButton } from '@/components/utils'
 import useVuelidate from '@vuelidate/core'
 import { useRouter } from 'vue-router'
 import { PhEnvelope } from '@phosphor-icons/vue'
@@ -28,43 +29,38 @@ async function handleLogin() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-gray-100">
-    <UiCard :padded="false" :classes="{ card: 'p-8' }" class="max-w-md">
-      <template #header>
-        <h2 class="mb-6 text-center text-2xl font-bold text-gray-800">Login</h2>
-      </template>
-      <form @submit.prevent="handleLogin">
-        <FormInput
-          v-model="authStore.form.email"
-          name="email"
-          label="Email"
-          type="email"
-          class="mb-4"
-          placeholder="admin@example.com"
-          :validation="v$.email"
-          :prefix-icon="PhEnvelope"
-        />
+  <AuthShell title="Login">
+    <form @submit.prevent="handleLogin">
+      <FormInput
+        v-model="authStore.form.email"
+        name="email"
+        label="Email"
+        type="email"
+        class="mb-4"
+        placeholder="admin@example.com"
+        :validation="v$.email"
+        :prefix-icon="PhEnvelope"
+      />
 
-        <FormPassword
-          v-model="authStore.form.password"
-          name="password"
-          label="Password"
-          placeholder="••••••••"
-          class="mb-2"
-          :validation="v$.password"
-        />
+      <FormPassword
+        v-model="authStore.form.password"
+        name="password"
+        label="Password"
+        placeholder="••••••••"
+        class="mb-2"
+        :validation="v$.password"
+      />
 
-        <div class="mb-6 text-right">
-          <router-link
-            to="/forgot-password"
-            class="text-sm font-medium text-primary-600 hover:text-primary-700"
-          >
-            Lupa Password?
-          </router-link>
-        </div>
+      <div class="mb-6 text-right">
+        <router-link
+          to="/forgot-password"
+          class="text-sm font-medium text-primary-600 hover:text-primary-700"
+        >
+          Lupa Password?
+        </router-link>
+      </div>
 
-        <UiButton type="submit" full-width :loading="authStore.isLoading"> Login </UiButton>
-      </form>
-    </UiCard>
-  </div>
+      <UiButton type="submit" full-width :loading="authStore.isLoading"> Login </UiButton>
+    </form>
+  </AuthShell>
 </template>

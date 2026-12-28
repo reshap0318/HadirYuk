@@ -21,3 +21,10 @@ export function formatDateForInput(dateStr: string): string {
   const day = String(d.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
+
+/** Same local calendar day; a check-out after midnight is on another day than the attendance. */
+export const isSameDay = (a: string, b: string): boolean =>
+  formatDateForInput(a) === formatDateForInput(b)
+
+export const formatDayMonth = (value: string): string =>
+  new Date(value).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })

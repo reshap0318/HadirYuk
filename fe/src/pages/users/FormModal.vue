@@ -13,7 +13,7 @@ import { useUserStore } from '@/stores/user'
 import { useRoleStore } from '@/stores/role'
 import type { IRole } from '@/stores/role'
 import { useFormError } from '@/composables/useFormError'
-import { required, email, minLength, helpers } from '@vuelidate/validators'
+import { required, email, minLength, helpers } from '@/helpers/validators'
 import { PhPhone, PhBuildingOffice, PhBriefcase } from '@phosphor-icons/vue'
 
 const userStore = useUserStore()
@@ -142,7 +142,7 @@ defineExpose({ show, close })
 <template>
   <UiModal
     v-model="isVisible"
-    :title="isEdit ? 'Edit User' : 'Tambah User'"
+    :title="isEdit ? 'Edit Pengguna' : 'Tambah Pengguna'"
     size="2xl"
     @close="close"
   >
@@ -172,7 +172,7 @@ defineExpose({ show, close })
             v-model="userStore.form.password"
             name="password"
             label="Password"
-            :placeholder="isEdit ? 'Kosongkan jika tidak ingin mengubah' : 'password123'"
+            :placeholder="isEdit ? 'Kosongkan jika tidak ingin mengubah' : 'Minimal 6 karakter'"
             :validation="v$.password"
           />
 
@@ -180,7 +180,7 @@ defineExpose({ show, close })
             v-model="userStore.form.password_confirmation"
             name="password_confirmation"
             label="Konfirmasi Password"
-            placeholder="password123"
+            placeholder="Ulangi password"
             :validation="v$.password_confirmation"
           />
         </div>
@@ -209,7 +209,7 @@ defineExpose({ show, close })
             v-model="userStore.form.department"
             name="department"
             label="Departemen"
-            placeholder="e.g. Engineering"
+            placeholder="Contoh: Engineering"
             :prefix-icon="PhBuildingOffice"
           />
         </div>
@@ -218,7 +218,7 @@ defineExpose({ show, close })
           v-model="userStore.form.position"
           name="position"
           label="Jabatan"
-          placeholder="e.g. Software Engineer"
+          placeholder="Contoh: Software Engineer"
           :prefix-icon="PhBriefcase"
         />
       </div>

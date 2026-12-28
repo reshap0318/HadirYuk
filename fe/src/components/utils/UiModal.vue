@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from 'vue'
 import { PhX } from '@phosphor-icons/vue'
 import type { TModalSize, UiModalProps } from './types'
 
@@ -33,9 +34,38 @@ function close() {
   emit('close')
 }
 
-function closeFromBackdrop() {
+function closeUnlessPersistent() {
   if (props.persistent) return
   close()
+}
+
+const panel = ref<HTMLElement>()
+let opener: Element | null = null
+
+// The dialog takes the focus while it is open and gives it back afterwards
+watch(
+  () => props.modelValue,
+  async (open) => {
+    if (open) opener = document.activeElement
+    await nextTick()
+    if (open) panel.value?.focus()
+    else if (opener instanceof HTMLElement) opener.focus()
+  },
+  { immediate: true },
+)
+
+function keepFocusInside(event: KeyboardEvent) {
+  const items = panel.value?.querySelectorAll<HTMLElement>(
+    'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+  )
+  if (!items?.length) return
+  const first = items[0]
+  const last = items[items.length - 1]
+  const active = document.activeElement
+  if (event.shiftKey ? active === first || active === panel.value : active === last) {
+    event.preventDefault()
+    ;(event.shiftKey ? last : first).focus()
+  }
 }
 </script>
 
@@ -51,10 +81,10 @@ function closeFromBackdrop() {
     >
       <div v-if="props.modelValue" class="fixed inset-0 z-50 overflow-y-auto">
         <!-- Backdrop -->
-        <div class="fixed inset-0 bg-black/50 transition-opacity" @click="closeFromBackdrop" />
+        <div class="fixed inset-0 bg-black/50 transition-opacity" @click="closeUnlessPersistent" />
 
         <!-- Modal Panel -->
-        <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+        <div class="flex min-h-full items-center justify-center p-4 text-center">
           <Transition
             enter-active-class="transition duration-200 ease-out"
             enter-from-class="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
@@ -65,16 +95,23 @@ function closeFromBackdrop() {
           >
             <div
               v-if="props.modelValue"
+              ref="panel"
+              role="dialog"
+              aria-modal="true"
+              :aria-label="props.title"
+              tabindex="-1"
               :class="[
-                'relative transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all sm:my-8 w-full',
+                'outline-none relative transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all sm:my-4 w-full',
                 sizeClasses[props.size],
                 props.classes.container,
               ]"
+              @keydown.esc="closeUnlessPersistent"
+              @keydown.tab="keepFocusInside"
             >
               <!-- Header -->
               <div
                 :class="[
-                  'flex items-center justify-between border-b border-gray-200 px-6 py-4',
+                  'flex items-center justify-between border-b border-gray-200 px-5 py-4 sm:px-6',
                   props.classes.header,
                 ]"
               >
@@ -83,7 +120,8 @@ function closeFromBackdrop() {
                 </slot>
                 <button
                   type="button"
-                  class="text-gray-400 hover:text-gray-500 transition-colors"
+                  aria-label="Tutup"
+                  class="-mr-2 rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
                   @click="close"
                 >
                   <PhX class="h-5 w-5" />
@@ -91,7 +129,7 @@ function closeFromBackdrop() {
               </div>
 
               <!-- Body -->
-              <div :class="['px-6 py-4', props.classes.body]">
+              <div :class="['px-5 py-5 sm:px-6', props.classes.body]">
                 <slot />
               </div>
 

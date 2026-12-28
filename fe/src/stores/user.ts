@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { required, email, minLength, sameAs } from '@vuelidate/validators'
+import { required, email, minLength, sameAs } from '@/helpers/validators'
 import { get, put, del, type IApiResponse } from '@/plugins/axios'
 import { IRole } from './role'
 import { IPermission } from './permission'
