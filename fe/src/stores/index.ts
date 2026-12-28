@@ -1,9 +1,5 @@
 export { useAuthStore } from './auth'
-export type {
-  ILoginPayload,
-  ILoginResponse,
-  IRefreshTokenResponse,
-} from './auth'
+export type { ILoginPayload, ILoginResponse, IRefreshTokenResponse } from './auth'
 
 export { useProfileStore } from './profile'
 export type { IProfile, IProfilePayload, IChangePasswordPayload } from './profile'
