@@ -234,6 +234,12 @@ func (s *Services) UserUpdate(ctx context.Context, id uint, req dtos.UserUpdateR
 			return nil, err
 		}
 
+		if req.Password != "" {
+			if err := s.repo.UserSession.DeleteByUser(tx, id); err != nil {
+				return nil, err
+			}
+		}
+
 		if len(profileUpdates) > 0 {
 			if existing.Profile == nil {
 				profile := &models.UserProfile{UserID: id}
@@ -292,8 +298,10 @@ func (s *Services) UserDelete(ctx context.Context, id uint) error {
 		if err := tx.Model(&user).Association("Roles").Clear(); err != nil {
 			return err
 		}
-		_, err := s.repo.User.Delete(tx, id)
-		return err
+		if _, err := s.repo.User.Delete(tx, id); err != nil {
+			return err
+		}
+		return s.repo.UserSession.DeleteByUser(tx, id)
 	}); err != nil {
 		s.Logger.LogEndWithError("UserDelete", "Failed to delete user: %v", err)
 		return err

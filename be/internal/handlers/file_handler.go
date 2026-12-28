@@ -2,8 +2,11 @@ package handlers
 
 import (
 	"fmt"
+	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -53,4 +56,25 @@ func (h *Handlers) FileUpload(c *gin.Context) {
 		UUID: fileUUID,
 		URL:  helpers.GetFileURL(filePath),
 	})
+}
+
+// StorageFile serves an uploaded file to whoever has a link made by helpers.GetFileURL: <img> cannot send a token.
+// "private" keeps Cloudflare from serving a cached copy after the link has expired.
+func StorageFile(c *gin.Context) {
+	c.Header("Cache-Control", "private")
+
+	name := strings.TrimPrefix(path.Clean(c.Request.URL.Path), "/")
+	validUntil, ok := helpers.CheckFileURL(name, c.Query("expires"), c.Query("signature"))
+	if !ok || !strings.HasPrefix(name, "storage/public/") {
+		helpers.Forbidden(c, "Tautan file tidak valid atau sudah kedaluwarsa")
+		return
+	}
+
+	if info, err := os.Stat(name); err != nil || info.IsDir() {
+		helpers.NotFound(c, "File tidak ditemukan")
+		return
+	}
+
+	c.Header("Cache-Control", fmt.Sprintf("private, max-age=%d", int(time.Until(validUntil).Seconds())))
+	c.File(name)
 }

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -32,9 +33,15 @@ func JWTAuth(svcs *services.Services) gin.HandlerFunc {
 		token := parts[1]
 
 		// Validate token
-		claims, err := svcs.AuthValidateToken(token)
+		claims, err := svcs.AuthValidateToken(token, helpers.TokenTypeAccess)
+		if errors.Is(err, helpers.ErrInvalidToken) {
+			helpers.Unauthorized(c, "Sesi Anda sudah berakhir. Silakan login kembali.")
+			c.Abort()
+			return
+		}
 		if err != nil {
-			helpers.Unauthorized(c, "Invalid or expired token")
+			// Not a 401: the frontend would sign the user out because the database is away for a moment.
+			helpers.InternalServerError(c, "Sesi Anda belum bisa diperiksa. Coba lagi sebentar.")
 			c.Abort()
 			return
 		}
@@ -45,6 +52,7 @@ func JWTAuth(svcs *services.Services) gin.HandlerFunc {
 
 		c.Set("user_id", claims.UserID)
 		c.Set("user_email", claims.Email)
+		c.Set("session_id", claims.SessionID)
 
 		c.Next()
 	}

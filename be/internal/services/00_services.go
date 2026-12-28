@@ -32,6 +32,10 @@ type Services struct {
 	FaceService  *FaceService
 	cfg          *JWTConfig
 
+	// Failed logins per email+address and per email (see AuthLogin)
+	loginAddrLimiter  *helpers.RateLimiter
+	loginEmailLimiter *helpers.RateLimiter
+
 	// AI chat feature (see internal/services/ai_chat_service.go)
 	AiChatClient        *clientOpenai.Client
 	AiChatStore         *clientOpenai.Store
@@ -52,6 +56,8 @@ func NewServices(repo *repositories.Repositories, redisClient *database.RedisCac
 			Expiration: time.Duration(helpers.GetEnvInt("JWT_EXPIRATION", 24)) * time.Hour,
 			RefreshExp: time.Duration(helpers.GetEnvInt("JWT_REFRESH_EXPIRATION", 168)) * time.Hour,
 		},
+		loginAddrLimiter:  helpers.NewRateLimiter(loginMaxPerAddress, loginWindowSecs),
+		loginEmailLimiter: helpers.NewRateLimiter(loginMaxPerEmail, loginWindowSecs),
 	}
 
 	// Initialize FaceClient and FaceService

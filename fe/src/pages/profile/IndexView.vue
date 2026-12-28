@@ -9,6 +9,7 @@ import {
 } from '@/components/utils'
 
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import useVuelidate from '@vuelidate/core'
 import {
   PhUser,
@@ -25,6 +26,7 @@ import {
 import { useProfileStore } from '@/stores'
 import { useFormError } from '@/composables/useFormError'
 
+const router = useRouter()
 const profileStore = useProfileStore()
 const formError = useFormError()
 const showEditModal = ref(false)
@@ -83,6 +85,7 @@ async function handleChangePassword() {
   try {
     await profileStore.changePassword()
     showPasswordModal.value = false
+    router.push({ name: 'Login' })
   } catch {
     // error handled in store
   }

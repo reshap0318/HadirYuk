@@ -293,7 +293,7 @@ DB_DATABASE=hadir_yuk
 
 ### 3. Folder storage
 
-Tidak perlu disiapkan: Docker membuat volume `hadiryuk-storage`. Isinya `public/` (foto dan bukti absensi, terbuka lewat web) dan `private/` (key JWT dan log, tidak pernah dilayani lewat web).
+Tidak perlu disiapkan: Docker membuat volume `hadiryuk-storage`. Isinya `public/` (foto dan bukti absensi, hanya terbuka lewat tautan bertanda tangan yang berlaku 8-12 jam) dan `private/` (key JWT dan log, tidak pernah dilayani lewat web).
 
 ### 4. Jalankan infra
 
@@ -474,13 +474,14 @@ Ada tiga file environment yang dipakai di proyek ini:
 | `APP_URL` | `http://localhost:9010/be` | URL publik backend. |
 | `APP_FE_URL` | `http://localhost:9010` | URL publik frontend. |
 | `ALLOWED_ORIGINS` | `*` | Origin CORS yang diizinkan. Gunakan origin spesifik di production. |
-| `TRUSTED_PROXIES` | kosong | Daftar proxy tepercaya, pisahkan dengan koma. |
+| `TRUSTED_PROXIES` | `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | Proxy yang boleh menyebut alamat pengunjung (`X-Forwarded-For`), pisahkan dengan koma. Kosong berarti tidak ada: di balik Nginx semua pengunjung lalu dihitung sebagai satu alamat. |
+| `QR_SECRET_KEY` | — | **Wajib diisi** (`openssl rand -hex 32`). Menandatangani QR absensi dan tautan foto. Tanpa ini semua foto ditolak. |
 | `GIN_MODE` | `debug` / `release` | Mode Gin. |
 | `JWT_PRIVATE_KEY_PATH` | `storage/private/keys/private.pem` | Lokasi private key JWT. |
 | `JWT_PUBLIC_KEY_PATH` | `storage/private/keys/public.pem` | Lokasi public key JWT. |
 | `JWT_PASSPHRASE_PATH` | `storage/private/keys/passphrase` | Lokasi passphrase private key. |
 | `JWT_EXPIRATION` | `24` | Masa berlaku access token (jam). |
-| `JWT_REFRESH_EXPIRATION` | `168` | Masa berlaku refresh token (jam). |
+| `JWT_REFRESH_EXPIRATION` | `168` | Masa berlaku refresh token dan sesi login (jam). |
 | `RATE_LIMIT_REQUESTS` | `100` | Jumlah request per window. |
 | `RATE_LIMIT_WINDOW` | `60` | Window rate limit (detik). |
 | `SMTP_HOST` | kosong | Host SMTP untuk forgot/reset password. |
@@ -597,6 +598,10 @@ Endpoint lain memerlukan header:
 ```http
 Authorization: Bearer <access_token>
 ```
+
+Setiap login adalah satu sesi di tabel `user_sessions`, dan token hanya berlaku selama sesinya ada. Logout mengakhiri sesi di perangkat itu saja. Ganti password (sendiri, oleh admin, atau lewat reset) dan penghapusan user mengakhiri semua sesinya.
+
+Login gagal dibatasi 5 kali per email dan alamat, dan 30 kali per email dari semua alamat, dalam 15 menit. Setelah itu server menjawab 429.
 
 ### Grup endpoint utama
 
@@ -778,6 +783,7 @@ Build ini memerlukan OpenCV dan file model `haarcascade_frontalface_default.xml`
 | JWT key tidak ditemukan | Key belum dibuat | Docker: restart backend agar entrypoint generate key. Lokal: `go run ./cmd/genkey -f`. |
 | Port 3306/6379 sudah dipakai | Ada MySQL/Redis lain di host | Hentikan service lain atau ubah mapping port dan sesuaikan env backend lokal. |
 | Halaman blank setelah rebuild | Cache Service Worker/PWA | Hard refresh, clear site data, atau buka di incognito. |
+| Semua foto tidak tampil (403) | `QR_SECRET_KEY` kosong, atau tautan sudah kedaluwarsa | Isi `QR_SECRET_KEY` lalu restart backend; muat ulang halaman. |
 | Upload/foto gagal | Permission folder storage | Pastikan `be/storage` dapat ditulis container. Di Linux: `sudo chown -R $USER:$USER be/storage`. |
 | 502 dari Nginx | Backend belum siap atau crash | Cek `docker compose logs -f backend`. |
 

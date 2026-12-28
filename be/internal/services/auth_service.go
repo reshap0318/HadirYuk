@@ -2,7 +2,11 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/reshap0318/hadirYuk/internal/dtos"
@@ -12,46 +16,79 @@ import (
 	"gorm.io/gorm"
 )
 
-// AuthValidateToken validates a JWT token and returns the claims.
-func (s *Services) AuthValidateToken(tokenString string) (*helpers.JWTClaims, error) {
-	claims, err := helpers.ValidateToken(tokenString, s.JWKSManager.GetPublicKey())
+// Failed logins are limited per email+address, and much more loosely per email over all addresses:
+// that stops guessing from many addresses, while one outsider alone cannot lock an employee out.
+const (
+	loginWindowSecs    = 15 * 60
+	loginMaxPerAddress = 5
+	loginMaxPerEmail   = 30
+)
+
+// dummyPasswordHash is compared for an unknown email, so that it takes as long as a wrong password.
+const dummyPasswordHash = "$2a$10$bMD4viYpqLob4DDf4uoJc.1JEoFqqRFjXh0v/g1DYW4YhaUUZ2Je."
+
+// AuthValidateToken validates a JWT token of the given type and its session. It returns helpers.ErrInvalidToken
+// if the user has to sign in again; any other error means that the session could not be checked.
+func (s *Services) AuthValidateToken(tokenString, tokenType string) (*helpers.JWTClaims, error) {
+	claims, err := helpers.ValidateToken(tokenString, tokenType, s.JWKSManager.GetPublicKey())
 	if err != nil {
 		return nil, helpers.ErrInvalidToken
 	}
 
-	if claims.ExpiresAt.Before(time.Now()) {
-		return nil, helpers.ErrExpiredToken
-	}
-
-	// Try to get cached session from Redis with fallback to DB
-	if s.RedisClient.IsCacheAvailable() {
-		sessionKey := fmt.Sprintf("session:%d", claims.UserID)
-		var cachedUserDTO dtos.UserLiteDTO
-		if err := s.RedisClient.GetJSON(sessionKey, &cachedUserDTO); err == nil {
-			// Cache hit - user data is valid, return claims
-			return claims, nil
-		} else {
-			// Cache miss or error, fallback to DB validation
-			s.Logger.LogWarn("AuthValidateToken", "Cache miss/error for session:%d, falling back to DB: %v", claims.UserID, err)
-		}
-	}
-
-	// Fallback: validate user from database
-	_, err = s.repo.User.FindByID(s.repo.User.DB, claims.UserID)
+	active, err := s.repo.UserSession.IsActive(claims.SessionID, claims.UserID)
 	if err != nil {
-		s.Logger.LogStep("AuthValidateToken", "User not found in DB: %d", claims.UserID)
-		return nil, helpers.ErrInvalidCredential
+		s.Logger.LogError("AuthValidateToken", "Failed to check session: %v", err)
+		return nil, err
+	}
+	if !active {
+		return nil, helpers.ErrInvalidToken
 	}
 
 	return claims, nil
 }
 
-// AuthLogin authenticates a user and returns tokens.
-func (s *Services) AuthLogin(ctx context.Context, email, password string) (*dtos.LoginResponse, error) {
+// AuthLogin authenticates a user and returns tokens. clientAddr is the visitor's address, for the limit on failed logins.
+func (s *Services) AuthLogin(ctx context.Context, email, password, clientAddr string) (*dtos.LoginResponse, error) {
+	emailKey := strings.ToLower(email)
+	addrKey := emailKey + "|" + clientAddr
+
+	// Count before checking the password, otherwise parallel requests all pass.
+	info := s.loginAddrLimiter.Allow(addrKey)
+	if info.Allowed {
+		info = s.loginEmailLimiter.Allow(emailKey)
+	}
+	if !info.Allowed {
+		s.Logger.LogWarn("AuthLogin", "Too many failed logins for %s from %s", email, clientAddr)
+		minutes := max(1, int(math.Ceil(time.Until(time.Unix(info.Reset, 0)).Minutes())))
+		return nil, &helpers.CustomError{
+			Message: fmt.Sprintf("Terlalu banyak percobaan login. Coba lagi dalam %d menit.", minutes),
+			Status:  http.StatusTooManyRequests,
+		}
+	}
+
+	response, err := s.login(email, password)
+	if err == nil {
+		s.loginAddrLimiter.Clear(addrKey)
+	}
+	if err != helpers.ErrInvalidCredential {
+		s.loginAddrLimiter.Refund(addrKey)
+		s.loginEmailLimiter.Refund(emailKey)
+	}
+	return response, err
+}
+
+// login checks the credentials and starts a session.
+func (s *Services) login(email, password string) (*dtos.LoginResponse, error) {
 	s.Logger.LogStart("AuthLogin", "User login attempt: %s", email)
 
 	user, err := s.repo.User.FindByEmail(email)
-	if err != nil {
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		s.Logger.LogEndWithError("AuthLogin", "Login failed - database error: %v", err)
+		return nil, err
+	}
+	// MySQL also matches accents ("é" = "e"); compared like the limiter key, such a variant gets no attempts of its own.
+	if err != nil || strings.ToLower(user.Email) != strings.ToLower(email) {
+		s.checkPassword(password, dummyPasswordHash)
 		s.Logger.LogStep("AuthLogin", "User not found: %s", email)
 		s.Logger.LogEndWithError("AuthLogin", "Login failed - user not found")
 		return nil, helpers.ErrInvalidCredential
@@ -65,7 +102,20 @@ func (s *Services) AuthLogin(ctx context.Context, email, password string) (*dtos
 	}
 	s.Logger.LogStep("AuthLogin", "Password validated successfully")
 
-	token, err := s.generateTokenWithClaims(user)
+	session, err := s.repo.UserSession.Start(user, time.Now().Add(s.cfg.RefreshExp))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		s.Logger.LogEndWithError("AuthLogin", "Login failed - password changed or user deleted meanwhile")
+		return nil, helpers.ErrInvalidCredential
+	}
+	if err != nil {
+		s.Logger.LogEndWithError("AuthLogin", "Login failed - session not saved: %v", err)
+		return nil, err
+	}
+	if err := s.repo.UserSession.DeleteExpired(); err != nil {
+		s.Logger.LogWarn("AuthLogin", "Failed to delete expired sessions: %v", err)
+	}
+
+	token, err := s.generateTokenWithClaims(user, session.ID)
 	if err != nil {
 		s.Logger.LogError("AuthLogin", "Failed to generate token: %v", err)
 		s.Logger.LogEndWithError("AuthLogin", "Login failed - token generation error")
@@ -73,7 +123,7 @@ func (s *Services) AuthLogin(ctx context.Context, email, password string) (*dtos
 	}
 	s.Logger.LogStep("AuthLogin", "Access token generated")
 
-	refreshToken, err := s.generateRefreshTokenWithClaims(user)
+	refreshToken, err := s.generateRefreshTokenWithClaims(user, session.ID)
 	if err != nil {
 		s.Logger.LogError("AuthLogin", "Failed to generate refresh token: %v", err)
 		s.Logger.LogEndWithError("AuthLogin", "Login failed - refresh token generation error")
@@ -107,7 +157,7 @@ func (s *Services) AuthLogin(ctx context.Context, email, password string) (*dtos
 			ID:          userWithRoles.ID,
 			Email:       userWithRoles.Email,
 			Name:        userWithRoles.Name,
-			Avatar:      userWithRoles.Avatar,
+			Avatar:      helpers.GetFileURL(userWithRoles.Avatar),
 			CreatedAt:   userWithRoles.CreatedAt,
 			Roles:       dtos.ToRoleMiniDTOList(userWithRoles.Roles),
 			Permissions: collectPermissions(userWithRoles.Roles),
@@ -119,7 +169,7 @@ func (s *Services) AuthLogin(ctx context.Context, email, password string) (*dtos
 func (s *Services) AuthRefreshToken(ctx context.Context, refreshToken string) (*dtos.LoginResponse, error) {
 	s.Logger.LogStart("AuthRefreshToken", "Token refresh attempt")
 
-	claims, err := s.AuthValidateToken(refreshToken)
+	claims, err := s.AuthValidateToken(refreshToken, helpers.TokenTypeRefresh)
 	if err != nil {
 		s.Logger.LogStep("AuthRefreshToken", "Invalid refresh token: %v", err)
 		s.Logger.LogEndWithError("AuthRefreshToken", "Token refresh failed - invalid token")
@@ -131,11 +181,24 @@ func (s *Services) AuthRefreshToken(ctx context.Context, refreshToken string) (*
 	if err != nil {
 		s.Logger.LogStep("AuthRefreshToken", "User not found: %v", err)
 		s.Logger.LogEndWithError("AuthRefreshToken", "Token refresh failed - user not found")
-		return nil, helpers.ErrInvalidCredential
+		if err == helpers.ErrNotFound {
+			return nil, helpers.ErrInvalidToken
+		}
+		return nil, err
 	}
 	s.Logger.LogStep("AuthRefreshToken", "User found: %s", user.Email)
 
-	token, err := s.generateTokenWithClaims(user)
+	if _, err := s.repo.UserSession.UpdateMap(nil, &models.UserSession{ID: claims.SessionID}, map[string]interface{}{
+		"expires_at": time.Now().Add(s.cfg.RefreshExp),
+	}); err != nil {
+		s.Logger.LogEndWithError("AuthRefreshToken", "Token refresh failed - session not extended: %v", err)
+		if err == helpers.ErrNotFound {
+			return nil, helpers.ErrInvalidToken
+		}
+		return nil, err
+	}
+
+	token, err := s.generateTokenWithClaims(user, claims.SessionID)
 	if err != nil {
 		s.Logger.LogError("AuthRefreshToken", "Failed to generate token: %v", err)
 		s.Logger.LogEndWithError("AuthRefreshToken", "Token refresh failed - token generation error")
@@ -143,7 +206,7 @@ func (s *Services) AuthRefreshToken(ctx context.Context, refreshToken string) (*
 	}
 	s.Logger.LogStep("AuthRefreshToken", "Access token regenerated")
 
-	newRefreshToken, err := s.generateRefreshTokenWithClaims(user)
+	newRefreshToken, err := s.generateRefreshTokenWithClaims(user, claims.SessionID)
 	if err != nil {
 		s.Logger.LogError("AuthRefreshToken", "Failed to generate refresh token: %v", err)
 		s.Logger.LogEndWithError("AuthRefreshToken", "Token refresh failed - refresh token generation error")
@@ -159,7 +222,7 @@ func (s *Services) AuthRefreshToken(ctx context.Context, refreshToken string) (*
 			ID:          user.ID,
 			Email:       user.Email,
 			Name:        user.Name,
-			Avatar:      user.Avatar,
+			Avatar:      helpers.GetFileURL(user.Avatar),
 			CreatedAt:   user.CreatedAt,
 			Roles:       dtos.ToRoleMiniDTOList(user.Roles),
 			Permissions: collectPermissions(user.Roles),
@@ -167,9 +230,12 @@ func (s *Services) AuthRefreshToken(ctx context.Context, refreshToken string) (*
 	}, nil
 }
 
-// AuthLogout handles user logout (client-side token clear).
-func (s *Services) AuthLogout(ctx context.Context) error {
-	// For stateless JWT, logout is handled client-side
+// AuthLogout ends the current session. Other devices stay signed in.
+func (s *Services) AuthLogout(ctx context.Context, sessionID uint) error {
+	if _, err := s.repo.UserSession.Delete(nil, sessionID); err != nil && err != helpers.ErrNotFound {
+		s.Logger.LogError("AuthLogout", "Failed to delete session: %v", err)
+		return err
+	}
 	return nil
 }
 
@@ -214,8 +280,10 @@ func (s *Services) getUserRolesAndPermissions(userID uint) (roles []string, perm
 	return roles, permissions
 }
 
-func (s *Services) generateTokenWithClaims(user *models.User) (string, error) {
+func (s *Services) generateTokenWithClaims(user *models.User, sessionID uint) (string, error) {
 	return helpers.GenerateToken(
+		helpers.TokenTypeAccess,
+		sessionID,
 		user.ID,
 		user.Email,
 		s.JWKSManager.GetPrivateKey(),
@@ -224,8 +292,10 @@ func (s *Services) generateTokenWithClaims(user *models.User) (string, error) {
 	)
 }
 
-func (s *Services) generateRefreshTokenWithClaims(user *models.User) (string, error) {
-	return helpers.GenerateRefreshToken(
+func (s *Services) generateRefreshTokenWithClaims(user *models.User, sessionID uint) (string, error) {
+	return helpers.GenerateToken(
+		helpers.TokenTypeRefresh,
+		sessionID,
 		user.ID,
 		user.Email,
 		s.JWKSManager.GetPrivateKey(),
@@ -340,7 +410,8 @@ func (s *Services) AuthResetPassword(ctx context.Context, token, newPassword str
 		}
 
 		// Find user by email
-		if _, err := s.repo.User.FindByEmail(reset.Email); err != nil {
+		user, err := s.repo.User.FindByEmail(reset.Email)
+		if err != nil {
 			return nil, helpers.ErrNotFound
 		}
 
@@ -352,6 +423,10 @@ func (s *Services) AuthResetPassword(ctx context.Context, token, newPassword str
 
 		// Update user password using generic UpdateMap
 		if _, err := s.repo.User.UpdateMap(tx, &models.User{Email: reset.Email}, map[string]interface{}{"password": string(hashedPassword)}); err != nil {
+			return nil, err
+		}
+
+		if err := s.repo.UserSession.DeleteByUser(tx, user.ID); err != nil {
 			return nil, err
 		}
 

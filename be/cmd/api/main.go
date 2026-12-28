@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
@@ -33,10 +32,11 @@ func main() {
 
 	r := gin.Default()
 
-	if trustedProxies != "" {
-		if err := r.SetTrustedProxies(strings.Split(trustedProxies, ",")); err != nil {
-			log.Printf("Warning: failed to set trusted proxies: %v", err)
-		}
+	if err := middleware.TrustProxies(r, trustedProxies); err != nil {
+		log.Fatalf("Invalid TRUSTED_PROXIES: %v", err)
+	}
+	if helpers.GetEnv("QR_SECRET_KEY", "") == "" {
+		log.Println("Warning: QR_SECRET_KEY not set, photos cannot be opened")
 	}
 
 	r.Use(middleware.RateLimit(container.RateLimiter))

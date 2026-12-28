@@ -12,9 +12,10 @@ func RegisterSystemRoutes(r *gin.Engine, handlers *handlers.Handlers) {
 	r.GET("/.well-known/jwks.json", handlers.JWKSGetKeys)
 }
 
-// RegisterStorageRoutes serves storage/public only: storage/private holds the JWT private key and the logs.
+// RegisterStorageRoutes serves storage/public only, through signed links: storage/private holds the JWT private key and the logs.
 func RegisterStorageRoutes(r *gin.Engine) {
-	r.Static("/storage/public", "./storage/public")
+	r.GET("/storage/public/*file", handlers.StorageFile)
+	r.HEAD("/storage/public/*file", handlers.StorageFile)
 }
 
 // RegisterSystemProtectedRoutes registers system-level protected routes.

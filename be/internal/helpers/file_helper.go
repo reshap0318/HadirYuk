@@ -1,10 +1,13 @@
 package helpers
 
 import (
+	"crypto/hmac"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -105,13 +108,45 @@ func DeleteFile(filePath string) error {
 	return os.Remove(filePath)
 }
 
+// A file link works for 8 to 12 hours: a page opened in the morning lasts the working day, and because the expiry
+// moves only every 4 hours, the browser can cache the photo in between.
+const (
+	fileURLStep     = 4 * time.Hour
+	fileURLLifetime = 12 * time.Hour
+)
+
+// GetFileURL returns a signed link to a stored file. Never store it: keep the path and sign again on every response.
 func GetFileURL(path string) string {
 	if path == "" {
 		return ""
 	}
 	baseURL := GetEnv("APP_URL", "http://localhost:8080")
 	normalizedPath := strings.ReplaceAll(path, "\\", "/")
-	return fmt.Sprintf("%s/%s", strings.TrimRight(baseURL, "/"), normalizedPath)
+	expires := nowFunc().Truncate(fileURLStep).Add(fileURLLifetime).Unix()
+	return fmt.Sprintf("%s/%s?expires=%d&signature=%s",
+		strings.TrimRight(baseURL, "/"), normalizedPath, expires, signFilePath(normalizedPath, expires))
+}
+
+// signFilePath returns "" without QR_SECRET_KEY. The key is derived so that a QR code signature is never a file signature.
+func signFilePath(path string, expires int64) string {
+	secret := GetEnv("QR_SECRET_KEY", "")
+	if secret == "" {
+		return ""
+	}
+	key := hmacSHA256([]byte(secret), "hadiryuk/file-url/v1")
+	return hex.EncodeToString(hmacSHA256(key, fmt.Sprintf("%s\n%d", path, expires)))
+}
+
+// CheckFileURL reports whether the signature belongs to the path and is not expired, and until when it is valid.
+func CheckFileURL(path, expires, signature string) (time.Time, bool) {
+	unix, err := strconv.ParseInt(expires, 10, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	want := signFilePath(path, unix)
+	validUntil := time.Unix(unix, 0)
+	ok := want != "" && hmac.Equal([]byte(want), []byte(signature)) && nowFunc().Before(validUntil)
+	return validUntil, ok
 }
 
 // findByUUID returns the path of the file in dir whose name is the given upload UUID.

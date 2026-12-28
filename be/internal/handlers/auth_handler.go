@@ -17,6 +17,7 @@ import (
 // @Success 200 {object} dtos.LoginResponse
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
+// @Failure 429 {object} map[string]string
 // @Router /api/auth/login [post]
 func (h *Handlers) AuthLogin(c *gin.Context) {
 	var req dtos.LoginRequest
@@ -31,7 +32,7 @@ func (h *Handlers) AuthLogin(c *gin.Context) {
 		return
 	}
 
-	response, err := h.svcs.AuthLogin(c.Request.Context(), req.Email, req.Password)
+	response, err := h.svcs.AuthLogin(c.Request.Context(), req.Email, req.Password, helpers.ClientAddr(c))
 	if helpers.HandleError(c, err, "Login failed") {
 		return
 	}
@@ -73,14 +74,19 @@ func (h *Handlers) AuthRefreshToken(c *gin.Context) {
 
 // AuthLogout handles user logout.
 // @Summary User logout
-// @Description Logout user (client should clear token)
+// @Description End the current session; other devices stay signed in
 // @Tags auth
 // @Produce json
 // @Security BearerAuth
 // @Success 200 {object} map[string]string
 // @Router /api/auth/logout [post]
 func (h *Handlers) AuthLogout(c *gin.Context) {
-	helpers.OK(c, "Logout successful. Please clear your token on the client side.", nil)
+	err := h.svcs.AuthLogout(c.Request.Context(), c.GetUint("session_id"))
+	if helpers.HandleError(c, err, "Logout failed") {
+		return
+	}
+
+	helpers.OK(c, "Logout successful", nil)
 }
 
 // AuthForgetPassword handles forget password request.

@@ -7,6 +7,7 @@ type Repositories struct {
 	User                  *UserRepository
 	UserProfile           *UserProfileRepository
 	PasswordReset         *PasswordResetRepository
+	UserSession           *UserSessionRepository
 	Permission            *PermissionRepository
 	Role                  *RoleRepository
 	RoleHasPerm           *RoleHasPermissionRepository
@@ -24,6 +25,7 @@ func NewRepositories(db *gorm.DB) (*Repositories, error) {
 	userRepo := NewUserRepository(db)
 	userProfileRepo := NewUserProfileRepository(db)
 	passwordResetRepo := NewPasswordResetRepository(db)
+	userSessionRepo := NewUserSessionRepository(db)
 	permissionRepo := NewPermissionRepository(db)
 	roleRepo := NewRoleRepository(db)
 	roleHasPermRepo := NewRoleHasPermissionRepository(db)
@@ -40,6 +42,7 @@ func NewRepositories(db *gorm.DB) (*Repositories, error) {
 		User:                  userRepo,
 		UserProfile:           userProfileRepo,
 		PasswordReset:         passwordResetRepo,
+		UserSession:           userSessionRepo,
 		Permission:            permissionRepo,
 		Role:                  roleRepo,
 		RoleHasPerm:           roleHasPermRepo,

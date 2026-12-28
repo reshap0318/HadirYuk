@@ -18,7 +18,7 @@ GRANT SELECT ON hadir_yuk.user_shift_assignments  TO 'hadiryuk_ai_ro'@'%';
 -- users: HANYA id + name (password/email/avatar TIDAK BOLEH keluar lewat AI chat, §6.2)
 GRANT SELECT (id, name) ON hadir_yuk.users TO 'hadiryuk_ai_ro'@'%';
 
--- password_resets, roles, permissions, role_has_permissions, user_has_roles:
+-- password_resets, user_sessions, roles, permissions, role_has_permissions, user_has_roles:
 -- sengaja TIDAK di-grant sama sekali (full blacklist, §6.2).
 
 FLUSH PRIVILEGES;
