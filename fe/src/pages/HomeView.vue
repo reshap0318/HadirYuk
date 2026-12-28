@@ -66,7 +66,11 @@ const actionConfig = computed(() => {
       }
     case 'done':
       return {
-        label: 'Semua Selesai',
+        label:
+          dash.value?.today_status?.todays_shifts?.length ||
+          dash.value?.today_status?.sessions?.length
+            ? 'Semua Selesai'
+            : 'Tidak Ada Shift Hari Ini',
         sub: '',
         btn: 'Lihat',
         bg: 'bg-emerald-50 border-emerald-200 text-emerald-700',

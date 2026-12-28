@@ -96,7 +96,7 @@ async function exportFile(format: 'xlsx' | 'pdf') {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `laporan-absensi-${new Date().toISOString().slice(0, 10)}.${format}`
+  link.download = `laporan-absensi-${new Date().toLocaleDateString('en-CA')}.${format}`
   document.body.appendChild(link)
   link.click()
   link.remove()

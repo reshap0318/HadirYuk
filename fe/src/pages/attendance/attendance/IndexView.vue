@@ -61,6 +61,14 @@ const crossDaySession = computed(() => {
   return attendanceStore.currentAction?.cross_day_session || null
 })
 
+// the server also answers "done" when there is nothing to do today
+const noShift = computed(
+  () =>
+    attendanceStore.currentAction?.action === 'done' &&
+    !attendanceStore.todaysShifts.length &&
+    !attendanceStore.sessions.length,
+)
+
 const isAllDone = computed(() => {
   return attendanceStore.currentAction?.action === 'done'
 })
@@ -79,6 +87,7 @@ const buttonText = computed(() => {
   if (processingAction.value) return 'Memproses...'
   const action = attendanceStore.currentAction?.action
   if (action === 'checkout') return 'Check Out'
+  if (noShift.value) return 'Tidak Ada Shift'
   if (action === 'done') return 'Selesai'
   if (isShiftMissed.value) return 'Shift Terlewat'
   if (action === 'waiting') return 'Menunggu Shift...'
@@ -236,7 +245,8 @@ async function handleQRScan(codeValue: string) {
     } else if (action === 'checkout') {
       await attendanceStore.qrCheckOut(codeValue)
     } else if (action === 'done') {
-      swal.info('Selesai', 'Absensi hari ini sudah selesai.')
+      if (noShift.value) swal.info('Tidak Ada Shift', 'Anda tidak punya shift hari ini.')
+      else swal.info('Selesai', 'Absensi hari ini sudah selesai.')
     } else if (action === 'waiting') {
       swal.info(
         isShiftMissed.value ? 'Shift Terlewat' : 'Belum Waktunya',
@@ -353,7 +363,7 @@ watch(mode, (newMode) => {
           :is-button-disabled="isButtonDisabled"
           :processing-action="processingAction"
           :button-shift-info="buttonShiftInfo"
-          :is-all-done="isAllDone"
+          :is-all-done="isAllDone && !noShift"
           :is-inside-radius="attendanceStore.isInsideRadius"
           :user-location="attendanceStore.userLocation"
           @click="showCameraModal = true"
@@ -361,7 +371,7 @@ watch(mode, (newMode) => {
 
         <!-- Status Card -->
         <StatusCard
-          :is-all-done="isAllDone"
+          :is-all-done="isAllDone && !noShift"
           :active-session="!!activeSession"
           :total-duration-today="totalDurationToday"
           :active-session-info="activeSessionInfo"
@@ -440,7 +450,7 @@ watch(mode, (newMode) => {
           "
           :processing-action="processingAction"
           :button-shift-info="buttonShiftInfo"
-          :is-all-done="isAllDone"
+          :is-all-done="isAllDone && !noShift"
           :is-inside-radius="true"
           :user-location="null"
           @click="qrScannerRef?.startScanner()"
@@ -448,7 +458,7 @@ watch(mode, (newMode) => {
 
         <!-- Status Card -->
         <StatusCard
-          :is-all-done="isAllDone"
+          :is-all-done="isAllDone && !noShift"
           :active-session="!!activeSession"
           :total-duration-today="totalDurationToday"
           :active-session-info="activeSessionInfo"

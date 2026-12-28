@@ -19,6 +19,7 @@ const disabledReason = computed(() => {
   if (!props.isButtonDisabled || props.processingAction) return ''
   if (props.buttonText === 'Menunggu Shift...')
     return 'Belum ada shift yang bisa check-in saat ini.'
+  if (props.buttonText === 'Tidak Ada Shift') return 'Anda tidak punya shift hari ini.'
   if (props.buttonText === 'Shift Terlewat')
     return 'Jam shift sudah lewat. Hubungi HR kalau Anda sebenarnya hadir.'
   if (props.buttonText !== 'Selesai' && props.userLocation && !props.isInsideRadius)

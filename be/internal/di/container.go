@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-playground/locales/en"
+	"github.com/go-playground/locales/id"
 	ut "github.com/go-playground/universal-translator"
 	"github.com/go-playground/validator/v10"
-	en_trans "github.com/go-playground/validator/v10/translations/en"
+	id_trans "github.com/go-playground/validator/v10/translations/id"
 	"gorm.io/gorm"
 
 	clientEmail "github.com/reshap0318/hadirYuk/internal/clients/email"
@@ -184,9 +184,9 @@ func NewContainer() (*Container, error) {
 		return name
 	})
 
-	uni := ut.New(en.New(), en.New())
-	trans, _ := uni.GetTranslator("en")
-	en_trans.RegisterDefaultTranslations(validate, trans)
+	uni := ut.New(id.New())
+	trans, _ := uni.GetTranslator("id")
+	id_trans.RegisterDefaultTranslations(validate, trans)
 
 	// Always initialize handlers
 	container.Handlers = handlers.NewHandlers(container.Services, validate, trans)

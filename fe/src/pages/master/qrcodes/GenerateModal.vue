@@ -11,7 +11,7 @@ const locationStore = useLocationStore()
 
 const isVisible = ref(false)
 const form = ref({
-  office: 0,
+  office: null as number | null,
   end_date: '',
   end_time: '23:59',
 })
@@ -37,7 +37,7 @@ async function show() {
   const mm = String(today.getMonth() + 1).padStart(2, '0')
   const dd = String(today.getDate()).padStart(2, '0')
   form.value = {
-    office: 0,
+    office: null,
     end_date: `${yyyy}-${mm}-${dd}`,
     end_time: '23:59',
   }
@@ -51,7 +51,7 @@ async function handleSubmit() {
 
   try {
     await qrcodeStore.generate({
-      office: form.value.office,
+      office: form.value.office!,
       end_date: form.value.end_date,
       end_time: form.value.end_time,
     })
