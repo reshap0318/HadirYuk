@@ -13,7 +13,7 @@ SET method_in = CASE
         ELSE ''
     END,
     method_out = CASE
-        WHEN lat_out IS NOT NULL THEN 'gps'
+        WHEN lat_out IS NOT NULL AND time_out IS NOT NULL THEN 'gps'
         WHEN time_out IS NOT NULL AND corrected_at IS NULL THEN 'qr'
         ELSE ''
     END;

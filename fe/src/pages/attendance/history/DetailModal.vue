@@ -43,7 +43,8 @@ async function show(item: IAttendanceHistoryItem) {
     const list = await attendanceStore.fetchCorrections(item.id)
     if (current === request) corrections.value = list
   } catch (error: any) {
-    if (current === request) {
+    // without permission for the log, the reason below still tells enough
+    if (current === request && error?.response?.status !== 403) {
       correctionsError.value = error?.response?.data?.message || 'Gagal memuat riwayat koreksi.'
     }
   } finally {

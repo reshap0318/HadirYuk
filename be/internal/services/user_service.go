@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -46,7 +47,7 @@ func (s *Services) UserCreate(ctx context.Context, req dtos.UserCreateRequest) (
 		Password: hashedPassword,
 		Avatar:   avatarPath,
 		Profile: &models.UserProfile{
-			Department: req.Department,
+			Department: strings.TrimSpace(req.Department),
 			Position:   req.Position,
 			Phone:      req.Phone,
 			JoinDate:   req.JoinDate,
@@ -220,8 +221,8 @@ func (s *Services) UserUpdate(ctx context.Context, id uint, req dtos.UserUpdateR
 	if req.Phone != "" {
 		profileUpdates["phone"] = req.Phone
 	}
-	if req.Department != "" {
-		profileUpdates["department"] = req.Department
+	if department := strings.TrimSpace(req.Department); department != "" {
+		profileUpdates["department"] = department
 	}
 	if req.Position != "" {
 		profileUpdates["position"] = req.Position

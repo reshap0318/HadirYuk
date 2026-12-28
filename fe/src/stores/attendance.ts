@@ -755,10 +755,14 @@ export const useAttendanceStore = defineStore('attendance', () => {
     }
   }
 
+  // only the latest request may fill the list, a slow earlier answer is dropped
+  let reportRequest = 0
+
   /**
    * Fetch attendance report
    */
-  async function fetchReport(params: IHistoryParams = {}): Promise<void> {
+  async function fetchReport(params: IHistoryParams = {}): Promise<boolean> {
+    const current = ++reportRequest
     loading.value.Report = true
     try {
       const { data } = await get<IApiResponse<IAttendanceHistoryItem[]>>('/attendance/reports', {
@@ -773,15 +777,19 @@ export const useAttendanceStore = defineStore('attendance', () => {
         },
       })
 
+      if (current !== reportRequest) return false
       history.value = data.data || []
       historyTotal.value = data.metadata?.total || 0
       historyPage.value = data.metadata?.page || 1
       historyPageSize.value = data.metadata?.page_size || 20
+      return true
     } catch (error: any) {
+      if (current !== reportRequest) return false
       const message = error?.response?.data?.message || 'Gagal memuat laporan absensi.'
       swal.error('Gagal', message)
+      return false
     } finally {
-      loading.value.Report = false
+      if (current === reportRequest) loading.value.Report = false
     }
   }
 

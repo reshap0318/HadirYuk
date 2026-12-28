@@ -24,7 +24,7 @@ const userFilter = ref<number | ''>('')
 const departmentFilter = ref('')
 const users = ref<IUser[]>([])
 const departments = ref<string[]>([])
-// filters of the list on screen; paging and exports use these, not unapplied form changes
+// filters of the list on screen; paging and exports use these, not unapplied or failed ones
 const applied = ref<IHistoryParams>({})
 const exporting = ref<'xlsx' | 'pdf'>()
 const showFilters = ref(true)
@@ -63,15 +63,15 @@ function formatTime(timeString: string): string {
   return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
 }
 
-function applyFilters() {
-  applied.value = {
+async function applyFilters() {
+  const params = {
     date_from: dateFrom.value || undefined,
     date_to: dateTo.value || undefined,
     status: statusFilter.value || undefined,
     user_id: userFilter.value || undefined,
     department: departmentFilter.value || undefined,
   }
-  attendanceStore.fetchReport(applied.value)
+  if (await attendanceStore.fetchReport(params)) applied.value = params
 }
 
 function resetFilters() {
@@ -104,7 +104,7 @@ async function exportFile(format: 'xlsx' | 'pdf') {
 }
 
 function onCorrectionSuccess() {
-  attendanceStore.fetchReport(applied.value)
+  handlePageChange(currentPage.value)
 }
 
 onMounted(async () => {

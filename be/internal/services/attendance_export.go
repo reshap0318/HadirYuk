@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/go-pdf/fpdf"
@@ -23,7 +22,18 @@ import (
 const maxReportExportRows = 10000
 
 // One export at a time: a full one takes about 100 MB and the container has 256 MB.
-var exportMu sync.Mutex
+// A channel, not a mutex, so a client that left stops waiting.
+var exportSlot = make(chan struct{}, 1)
+
+// lockExport waits for the export slot; free it with <-exportSlot.
+func lockExport(ctx context.Context) error {
+	select {
+	case exportSlot <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
 var (
 	statusLabels    = map[string]string{"present": "Hadir", "late": "Terlambat", "absent": "Tidak Hadir"}
@@ -106,10 +116,10 @@ func reportSummary(atts []models.Attendance) []summaryLine {
 }
 
 // exportAttendances loads every row that matches the report filters.
-func (s *Services) exportAttendances(req dtos.AttendanceReportRequest) ([]models.Attendance, error) {
+func (s *Services) exportAttendances(ctx context.Context, req dtos.AttendanceReportRequest) ([]models.Attendance, error) {
 	// Fetch up to maxReportExportRows in one page — if the true total exceeds
 	// that, reject instead of silently exporting a truncated file.
-	result, err := s.repo.Attendance.FindHistoryAll(nil, req.UserID, req.Department, validDateFilter(req.DateFrom), validDateFilter(req.DateTo), req.Status, 1, maxReportExportRows, "User", "Shift", "Office")
+	result, err := s.repo.Attendance.FindHistoryAll(s.repo.Attendance.DB.WithContext(ctx), req.UserID, req.Department, validDateFilter(req.DateFrom), validDateFilter(req.DateTo), req.Status, 1, maxReportExportRows, "User", "Shift", "Office")
 	if err != nil {
 		return nil, err
 	}
@@ -122,10 +132,13 @@ func (s *Services) exportAttendances(req dtos.AttendanceReportRequest) ([]models
 // AttendanceReportExport builds an Excel workbook for the attendance report (HR only).
 func (s *Services) AttendanceReportExport(ctx context.Context, req dtos.AttendanceReportRequest) (*excelize.File, error) {
 	s.Logger.LogStart("AttendanceReportExport", "Exporting attendance report to Excel")
-	exportMu.Lock()
-	defer exportMu.Unlock()
+	if err := lockExport(ctx); err != nil {
+		s.Logger.LogEnd("AttendanceReportExport", "Client left while waiting: %v", err)
+		return nil, err
+	}
+	defer func() { <-exportSlot }()
 
-	atts, err := s.exportAttendances(req)
+	atts, err := s.exportAttendances(ctx, req)
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceReportExport", "Failed to fetch report: %v", err)
 		return nil, err
@@ -196,10 +209,13 @@ func buildReportExcel(atts []models.Attendance) (*excelize.File, error) {
 // AttendanceReportExportPDF builds a PDF of the attendance report (HR only).
 func (s *Services) AttendanceReportExportPDF(ctx context.Context, req dtos.AttendanceReportRequest) ([]byte, error) {
 	s.Logger.LogStart("AttendanceReportExportPDF", "Exporting attendance report to PDF")
-	exportMu.Lock()
-	defer exportMu.Unlock()
+	if err := lockExport(ctx); err != nil {
+		s.Logger.LogEnd("AttendanceReportExportPDF", "Client left while waiting: %v", err)
+		return nil, err
+	}
+	defer func() { <-exportSlot }()
 
-	atts, err := s.exportAttendances(req)
+	atts, err := s.exportAttendances(ctx, req)
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceReportExportPDF", "Failed to fetch report: %v", err)
 		return nil, err
@@ -237,7 +253,7 @@ func (s *Services) reportFilters(req dtos.AttendanceReportRequest) []string {
 	lines := []string{"Periode: " + period}
 	if req.UserID != nil {
 		name := fmt.Sprintf("#%d", *req.UserID)
-		if user, err := s.repo.User.FindByID(nil, *req.UserID); err == nil {
+		if user, err := s.repo.User.FindByID(s.repo.Attendance.DB.Unscoped(), *req.UserID); err == nil {
 			name = user.Name
 		}
 		lines = append(lines, "Karyawan: "+name)
@@ -265,12 +281,28 @@ func buildReportPDF(atts []models.Attendance, filters []string, printedAt time.T
 	pdf := fpdf.New("L", "mm", "A4", "")
 	pdf.SetMargins(pdfMargin, pdfMargin, pdfMargin)
 	pdf.SetAutoPageBreak(false, pdfBottom)
-	pdf.AliasNbPages("")
+	const pageCount = "\x01\x01" // replaced by the number of pages; not text a name can contain
+	pdf.AliasNbPages(pageCount)
 	// shortcut: the built-in PDF fonts only have the Windows-1252 characters (other ones print as "."),
 	// embed a Unicode font if names in other scripts must be readable.
 	translate := pdf.UnicodeTranslatorFromDescriptor("")
-	text := func(v interface{}) string { return translate(norm.NFC.String(fmt.Sprint(v))) }
+	// Newlines and runs of spaces are collapsed: they could make one row higher than the page.
+	text := func(v interface{}) string {
+		return translate(norm.NFC.String(strings.Join(strings.Fields(fmt.Sprint(v)), " ")))
+	}
 	_, pageHeight := pdf.GetPageSize()
+
+	// wrap splits each value into the lines of its column and returns the height of the row.
+	wrap := func(values []interface{}) ([][][]byte, float64) {
+		cells := make([][][]byte, len(values))
+		lines := 1
+		for i, v := range values {
+			// SplitLines breaks on spaces and, for a single long word, between characters.
+			cells[i] = pdf.SplitLines([]byte(text(v)), reportColumns[i].pdfWidth)
+			lines = max(lines, len(cells[i]))
+		}
+		return cells, float64(lines)*pdfLineHeight + 1
+	}
 
 	// row draws one table row; long text wraps inside its column and makes the row higher.
 	row := func(values []interface{}, header bool) {
@@ -279,14 +311,7 @@ func buildReportPDF(atts []models.Attendance, filters []string, printedAt time.T
 			style, align = "B", "C"
 		}
 		pdf.SetFont("Helvetica", style, 8)
-		cells := make([][][]byte, len(values))
-		lines := 1
-		for i, v := range values {
-			// SplitLines breaks on spaces and, for a single long word, between characters.
-			cells[i] = pdf.SplitLines([]byte(strings.TrimSpace(text(v))), reportColumns[i].pdfWidth)
-			lines = max(lines, len(cells[i]))
-		}
-		height := float64(lines)*pdfLineHeight + 1
+		cells, height := wrap(values)
 		x, y := pdfMargin, pdf.GetY()
 		for i, cell := range cells {
 			w := reportColumns[i].pdfWidth
@@ -319,7 +344,7 @@ func buildReportPDF(atts []models.Attendance, filters []string, printedAt time.T
 		pdf.SetFont("Helvetica", "", 8)
 		pdf.CellFormat(0, 5, "Dicetak "+printedAt.Format("02/01/2006 15:04"), "", 0, "L", false, 0, "")
 		pdf.SetX(pdfMargin)
-		pdf.CellFormat(0, 5, fmt.Sprintf("Halaman %d dari {nb}", pdf.PageNo()), "", 0, "R", false, 0, "")
+		pdf.CellFormat(0, 5, fmt.Sprintf("Halaman %d dari %s", pdf.PageNo(), pageCount), "", 0, "R", false, 0, "")
 	})
 
 	pdf.AddPage()
@@ -348,11 +373,7 @@ func buildReportPDF(atts []models.Attendance, filters []string, printedAt time.T
 	}
 	for i := range atts {
 		values := reportRow(&atts[i])
-		lines := 1
-		for n, v := range values {
-			lines = max(lines, len(pdf.SplitLines([]byte(strings.TrimSpace(text(v))), reportColumns[n].pdfWidth)))
-		}
-		if breakIfNeeded(float64(lines)*pdfLineHeight + 1) {
+		if _, height := wrap(values); breakIfNeeded(height) {
 			tableHeader()
 		}
 		row(values, false)

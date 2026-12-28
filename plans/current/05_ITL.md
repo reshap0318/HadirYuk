@@ -829,7 +829,7 @@ last_modified: 2026-06-15
 - **Feature/Module:** Attendance Report
 - **Priority:** P2
 - **Estimated Effort:** 3h
-- **Status:** [ ]
+- **Status:** [x]
 - **FSD Ref:**
   - §2.10.2 Functional Requirements — Export to Excel
 - **TDD Ref:**
@@ -840,7 +840,7 @@ last_modified: 2026-06-15
 - **Feature/Module:** Attendance Report
 - **Priority:** P2
 - **Estimated Effort:** 3h
-- **Status:** [ ]
+- **Status:** [x]
 - **FSD Ref:**
   - §2.10.3 Functional Requirements — Export to PDF
 - **TDD Ref:**
@@ -1093,7 +1093,7 @@ last_modified: 2026-06-15
 | Phase 1 (Foundation)              | 19          | 19        | 0         | ~46h       |
 | Phase 2 (Core Attendance)         | 29          | 28        | 1         | ~81h       |
 | Phase 3 (Self-Service)            | 7           | 4         | 3         | ~16h       |
-| Phase 4 (HR Operations)           | 11          | 5         | 6         | ~28h       |
+| Phase 4 (HR Operations)           | 11          | 7         | 4         | ~28h       |
 | Phase 5 (Analytics)               | 8           | 2         | 6         | ~20h       |
 | Phase 6 (Face Recognition — Opt.) | 6           | 0         | 6         | ~20h       |
-| **Total**                         | **81**      | **58**    | **22**    | **~217h**  |
+| **Total**                         | **81**      | **60**    | **20**    | **~217h**  |

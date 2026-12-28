@@ -22,11 +22,11 @@ func NewAttendanceRepository(db *gorm.DB) *AttendanceRepository {
 // ErrSessionClosed means the session already has a check-out.
 var ErrSessionClosed = errors.New("attendance session already closed")
 
-// preloadAttendance loads the relations. A deleted shift is loaded too: its hours are still
-// needed to calculate the attendances that used it.
+// preloadAttendance loads the relations. A deleted shift or user is loaded too: the hours are still
+// needed to calculate the attendances that used the shift, the name to tell whose row it is.
 func preloadAttendance(query *gorm.DB, preloads []string) *gorm.DB {
 	for _, preload := range preloads {
-		if preload == "Shift" {
+		if preload == "Shift" || preload == "User" {
 			query = query.Preload(preload, func(db *gorm.DB) *gorm.DB { return db.Unscoped() })
 		} else {
 			query = query.Preload(preload)
@@ -80,7 +80,7 @@ func (r *AttendanceRepository) FindCorrections(tx *gorm.DB, attendanceID uint) (
 	err := r.getDB(tx).
 		Preload("Corrector", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Where("attendance_id = ?", attendanceID).
-		Order("created_at DESC, id DESC").
+		Order("id DESC"). // ids are given inside the row lock, created_at before it
 		Find(&corrections).Error
 	return corrections, err
 }

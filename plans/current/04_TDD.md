@@ -199,6 +199,8 @@ erDiagram
     SHIFTS ||--o{ USER_SHIFT_ASSIGNMENTS : assigned
 
     OFFICE_LOCATIONS ||--o{ ATTENDANCES : recorded_at
+    ATTENDANCES ||--o{ ATTENDANCE_CORRECTIONS : corrected
+    USERS ||--o{ ATTENDANCE_CORRECTIONS : corrects
     OFFICE_LOCATIONS ||--o{ QR_CODES : generates
 
 
@@ -314,11 +316,33 @@ erDiagram
         varchar image_out
         varchar status
         decimal distance_meters
+        varchar method_in
+        varchar method_out
         varchar duration
         int overtime_minutes
         datetime created_at
         datetime updated_at
         datetime deleted_at
+    }
+
+    ATTENDANCE_CORRECTIONS {
+        bigint id PK
+        bigint attendance_id FK
+        bigint corrected_by FK
+        text reason
+        datetime created_at
+        datetime old_time_in
+        datetime old_time_out
+        varchar old_status
+        varchar old_status_out
+        int old_duration_minutes
+        int old_overtime_minutes
+        datetime new_time_in
+        datetime new_time_out
+        varchar new_status
+        varchar new_status_out
+        int new_duration_minutes
+        int new_overtime_minutes
     }
 
     QR_CODES {
@@ -365,7 +389,7 @@ erDiagram
 |-------|-----------------|
 | `ATTENDANCES.status` | `present`, `late`, `absent` |
 | `NOTIFICATIONS.type` | `info`, `warning`, `success`, `error` |
-> **Note**: Check-in/check-out method (`geotagging` vs `qr_code`) is NOT stored as a separate field. The presence of `lat_in`/`lng_in` indicates geotagging method.
+> **Note**: `ATTENDANCES.method_in` / `method_out` store how each side was recorded: `gps`, `qr`, `manual` (HR correction) or empty (unknown).
 
 ## 4. API Contract
 
@@ -570,9 +594,9 @@ erDiagram
 | `location.delete` | DELETE /api/locations/:id |
 | `dashboard.view-hr` | GET /api/dashboard/hr |
 | `dashboard.view-admin` | GET /api/dashboard/admin |
-| `report.view` | GET /api/reports/* |
-| `report.export-excel` | GET /api/reports/*/export/excel |
-| `report.export-pdf` | GET /api/reports/*/export/pdf |
+| `report.view` | GET /api/attendance/reports, GET /api/attendance/reports/departments |
+| `report.export-excel` | GET /api/attendance/reports/export |
+| `report.export-pdf` | GET /api/attendance/reports/export/pdf |
 | `qrcode.generate` | POST /api/qr-codes/generate |
 | `qrcode.view` | GET /api/qr-codes |
 | `qrcode.revoke` | POST /api/qr-codes/:id/revoke |

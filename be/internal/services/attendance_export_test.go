@@ -2,6 +2,7 @@ package services
 
 import (
 	"bytes"
+	"context"
 	"reflect"
 	"regexp"
 	"strings"
@@ -109,5 +110,16 @@ func TestReportPDF(t *testing.T) {
 	}
 	if got := pages(many); got < 6 {
 		t.Errorf("200 rows: %d pages", got)
+	}
+}
+
+// A client that left must not wait for the export slot.
+func TestLockExportCancelled(t *testing.T) {
+	exportSlot <- struct{}{}
+	defer func() { <-exportSlot }()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := lockExport(ctx); err != context.Canceled {
+		t.Errorf("err = %v", err)
 	}
 }
