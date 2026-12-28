@@ -57,6 +57,7 @@ const statusOutMap: Record<
 > = {
   on_time: { label: 'Tepat Waktu', color: 'primary' },
   early_leave: { label: 'Pulang Cepat', color: 'warning' },
+  forgot: { label: 'Lupa Check-out', color: 'danger' },
 }
 
 const statusOutBadge = computed(() => {

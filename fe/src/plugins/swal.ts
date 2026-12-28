@@ -25,6 +25,8 @@ const defaultConfig: SweetAlertOptions = {
     actions: 'flex gap-2 mt-6',
     confirmButton:
       'px-6 py-2.5 rounded-lg font-semibold transition-all hover:opacity-90 active:scale-95 bg-blue-600 text-white',
+    denyButton:
+      'px-6 py-2.5 rounded-lg font-semibold transition-all hover:opacity-90 active:scale-95 bg-orange-600 text-white',
     cancelButton:
       'px-6 py-2.5 rounded-lg font-semibold transition-all hover:opacity-90 active:scale-95 bg-gray-200 text-gray-700',
     loader: 'text-primary',

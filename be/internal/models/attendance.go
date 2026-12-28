@@ -10,6 +10,8 @@ type Attendance struct {
 	ID             uint           `gorm:"primaryKey" json:"id"`
 	UserID         uint           `gorm:"not null;index" json:"user_id"`
 	ShiftID        uint           `gorm:"not null;index" json:"shift_id"`
+	ShiftStart     string         `gorm:"type:varchar(5);not null" json:"shift_start"` // hours of the shift when this was recorded
+	ShiftEnd       string         `gorm:"type:varchar(5);not null" json:"shift_end"`
 	Date           time.Time      `gorm:"type:date;not null;index" json:"date"`
 	OfficeID       uint           `gorm:"not null;index" json:"office_id"`
 	Status         string         `gorm:"type:varchar(20);not null;default:'absent'" json:"status"`

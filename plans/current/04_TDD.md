@@ -299,6 +299,8 @@ erDiagram
         bigint id PK
         bigint user_id FK
         bigint shift_id FK
+        varchar shift_start
+        varchar shift_end
         bigint office_id FK
         date date
         datetime time_in
@@ -389,7 +391,7 @@ erDiagram
 | Endpoint | Method | Auth | Permission | Request Payload | Success Response |
 |----------|--------|------|------------|-----------------|------------------|
 | `/api/attendance/checkin` | POST | ✅ | `attendance.checkin` | `{ "lat": float, "lng": float, "image": "uuid-string" }` | `{ "code": 201, "message": "Check-in berhasil", "data": { "id": 1, "time_in": "...", "status": "present", "distance_meters": 45.2 } }` |
-| `/api/attendance/checkout` | POST | ✅ | `attendance.checkout` | `{ "lat": float, "lng": float, "image": "uuid-string" }` | `{ "code": 200, "message": "Check-out berhasil", "data": { "id": 1, "time_out": "...", "duration": "8h 0m", "overtime_minutes": 0 } }` |
+| `/api/attendance/checkout` | POST | ✅ | `attendance.checkout` | `{ "lat": float, "lng": float, "image": "uuid-string", "checkout_reason": "overtime\|forgot" (optional) }` | `{ "code": 200, "message": "Check-out berhasil", "data": { "id": 1, "time_out": "...", "duration": "8h 0m", "overtime_minutes": 0 } }` |
 | `/api/attendance/today` | GET | ✅ | baseline | - | `{ "code": 200, "message": "...", "data": { "sessions": [...], "current_action": { "action": "checkin\|checkout\|waiting\|done", "shift": {...}, "cross_day_session": {...} }, "todays_shifts": [{ ..., "status": "not_started\|active\|completed\|missed" }] } }` |
 | `/api/attendance/nearest-office` | POST | ✅ | baseline | `{ "latitude": float, "longitude": float }` | `{ "code": 200, "message": "Nearest office found", "data": { "id": 1, "name": "...", "latitude": float, "longitude": float, "radius_meters": 100, "distance": 45.2 } }` |
 
@@ -399,7 +401,9 @@ erDiagram
 
 > **Check-in Window Logic:** User can check-in within `[shiftStart - flexi_minutes, shiftEnd]`. Status is `present` up to and including the minute of `shiftStart`, `late` from one minute after it (08:00 shift: late from 08:01); `flexi_minutes` does not excuse lateness. Check-in outside this window is rejected.
 
-> **Check-out Window Logic:** User can check-out from `shiftEnd - flexi_minutes` onwards. Check-out before that is rejected. Check-out before `shiftEnd` is `early_leave`; after `shiftEnd`, `overtime_minutes` is counted from `shiftEnd`. More than 24 hours after `shiftEnd` it counts as forgotten: duration up to `shiftEnd`, no overtime.
+> **Check-out Window Logic:** User can check-out from `shiftEnd - flexi_minutes` onwards. Check-out before that is rejected. Check-out before `shiftEnd` is `early_leave`; after `shiftEnd`, `overtime_minutes` is counted from `shiftEnd`. More than 6 hours after `shiftEnd` the request needs `checkout_reason`; without it the answer is 422 with `errors.checkout_reason`, and nothing is saved. `overtime` counts as usual; `forgot` counts up to `shiftEnd` without overtime and sets `status_out` to `forgot`. More than 24 hours after `shiftEnd` it always counts as forgotten. The same applies to `/api/attendance/checkout/qr`.
+
+> **Recorded Shift Hours:** `shift_start`/`shift_end` are copied from the shift when the attendance is created. Lateness, check-out and corrections use them, so editing a shift does not change attendances that already exist.
 
 > **Auto-Detect Shift:** Backend uses `findApplicableShift()` to determine which shift the user should check-in/out based on the current time. No `shift_id` is required from the frontend.
 

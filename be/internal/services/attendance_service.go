@@ -60,7 +60,7 @@ func buildTodayStatus(now time.Time, activeSession *models.Attendance, occurrenc
 	for i := range attendances {
 		att := &attendances[i]
 		isActive := activeSession != nil && att.ID == activeSession.ID
-		_, end, ok := shiftWindow(att.Shift, att.Date)
+		_, end, ok := shiftWindow(attendanceShift(att), att.Date)
 		if !isActive && (att.TimeIn == nil || att.Date.Before(today) && (!ok || !end.After(today))) {
 			continue
 		}
@@ -74,6 +74,9 @@ func buildTodayStatus(now time.Time, activeSession *models.Attendance, occurrenc
 	// Build todays_shifts with session linkage
 	for _, o := range currentOccurrences(occurrences, now) {
 		shift := o.Assignment.Shift
+		if o.Attendance != nil {
+			shift = attendanceShift(o.Attendance)
+		}
 		shiftDTO := dtos.TodaysShiftDTO{
 			ID:        shift.ID,
 			Name:      shift.Name,
@@ -101,19 +104,20 @@ func buildTodayStatus(now time.Time, activeSession *models.Attendance, occurrenc
 	// Determine current action
 	if activeSession != nil {
 		// There's an active session — user must check out first
+		shift := attendanceShift(activeSession)
 		response.CurrentAction = dtos.CurrentActionDTO{
 			Action: "checkout",
 			Shift: &dtos.ShiftDTO{
 				ID:        activeSession.ShiftID,
-				Name:      activeSession.Shift.Name,
-				StartTime: activeSession.Shift.StartTime,
-				EndTime:   activeSession.Shift.EndTime,
-				ColorCode: activeSession.Shift.ColorCode,
+				Name:      shift.Name,
+				StartTime: shift.StartTime,
+				EndTime:   shift.EndTime,
+				ColorCode: shift.ColorCode,
 			},
 		}
 
 		// Forgotten check-out: from an earlier date and the shift is over. A night shift that is still running is normal.
-		_, shiftEndTime, ok := shiftWindow(activeSession.Shift, activeSession.Date)
+		_, shiftEndTime, ok := shiftWindow(attendanceShift(activeSession), activeSession.Date)
 		if activeSession.Date.Before(today) && (!ok || now.After(shiftEndTime)) {
 			response.CurrentAction.CrossDaySession = &dtos.CrossDaySessionDTO{
 				ID:        activeSession.ID,
@@ -308,6 +312,8 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 	attendance := &models.Attendance{
 		UserID:         userID,
 		ShiftID:        applicableShift.ShiftID,
+		ShiftStart:     applicableShift.Shift.StartTime,
+		ShiftEnd:       applicableShift.Shift.EndTime,
 		Date:           shiftDate,
 		TimeIn:         &now,
 		LatIn:          &req.Lat,
@@ -427,12 +433,14 @@ func (s *Services) AttendanceQRCheckIn(ctx context.Context, req dtos.AttendanceQ
 
 	// Create attendance record (Date = shiftDate for cross-midnight support)
 	attendance := &models.Attendance{
-		UserID:   userID,
-		ShiftID:  applicableShift.ShiftID,
-		Date:     shiftDate,
-		TimeIn:   &now,
-		OfficeID: qrCode.OfficeID,
-		Status:   status,
+		UserID:     userID,
+		ShiftID:    applicableShift.ShiftID,
+		ShiftStart: applicableShift.Shift.StartTime,
+		ShiftEnd:   applicableShift.Shift.EndTime,
+		Date:       shiftDate,
+		TimeIn:     &now,
+		OfficeID:   qrCode.OfficeID,
+		Status:     status,
 	}
 
 	var result *models.Attendance
@@ -508,7 +516,7 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 	s.Logger.LogStep("AttendanceQRCheckOut", "Active session found: ID=%d, Shift=%s", activeSession.ID, activeSession.Shift.Name)
 
 	// MS-10: Validate window
-	shiftStartTime, shiftEndTime, ok := shiftWindow(activeSession.Shift, activeSession.Date)
+	shiftStartTime, shiftEndTime, ok := shiftWindow(attendanceShift(activeSession), activeSession.Date)
 	if !ok {
 		s.Logger.LogEndWithError("AttendanceQRCheckOut", "Shift %d has invalid hours", activeSession.ShiftID)
 		return nil, errInvalidShiftHours
@@ -523,7 +531,11 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 	}
 
 	// MS-11: overtime, status_out and duration
-	work := calculateWork(shiftStartTime, shiftEndTime, *activeSession.TimeIn, now)
+	work, err := closeWork(shiftStartTime, shiftEndTime, *activeSession.TimeIn, now, req.CheckoutReason)
+	if err != nil {
+		s.Logger.LogEndWithError("AttendanceQRCheckOut", "Overtime or forgotten check-out not answered")
+		return nil, err
+	}
 
 	// Update attendance record
 	var result *models.Attendance
@@ -541,7 +553,7 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 		}
 
 		msg := fmt.Sprintf("Check-out via QR Code berhasil. Durasi kerja: %s", work.Duration)
-		msg += checkOutNote(work, shiftEndTime, now)
+		msg += checkOutNote(work)
 
 		_ = s.NotificationCreate(ctx, &NotificationCreateParams{
 			Type:    "info",
@@ -621,7 +633,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 	s.Logger.LogStep("AttendanceCheckOut", "Active session found: ID=%d, Shift=%s, Date=%v", activeSession.ID, activeSession.Shift.Name, activeSession.Date)
 
 	// MS-10: Validate window
-	shiftStartTime, shiftEndTime, ok := shiftWindow(activeSession.Shift, activeSession.Date)
+	shiftStartTime, shiftEndTime, ok := shiftWindow(attendanceShift(activeSession), activeSession.Date)
 	if !ok {
 		s.Logger.LogEndWithError("AttendanceCheckOut", "Shift %d has invalid hours", activeSession.ShiftID)
 		return nil, errInvalidShiftHours
@@ -635,9 +647,6 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 		return nil, &helpers.CustomError{Message: fmt.Sprintf("Belum waktunya check-out. Check-out dapat dilakukan setelah %s", earliestCheckout.Format("15:04"))}
 	}
 
-	// MS-11: overtime, status_out and duration
-	work := calculateWork(shiftStartTime, shiftEndTime, *activeSession.TimeIn, now)
-
 	// Find nearest active office location
 	nearestOffice, minDistance, err := s.findNearestOffice(req.Lat, req.Lng)
 	if err != nil {
@@ -650,6 +659,13 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 	if minDistance > float64(nearestOffice.RadiusMeters) {
 		s.Logger.LogEndWithError("AttendanceCheckOut", "User outside office area: %.2f > %d", minDistance, nearestOffice.RadiusMeters)
 		return nil, &helpers.CustomError{Message: "Anda berada di luar area kantor"}
+	}
+
+	// MS-11: overtime, status_out and duration
+	work, err := closeWork(shiftStartTime, shiftEndTime, *activeSession.TimeIn, now, req.CheckoutReason)
+	if err != nil {
+		s.Logger.LogEndWithError("AttendanceCheckOut", "Overtime or forgotten check-out not answered")
+		return nil, err
 	}
 
 	// Move photo from tmp to attendance-evidence
@@ -678,7 +694,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 		}
 
 		msg := fmt.Sprintf("Check-out berhasil di %s. Durasi kerja: %s", nearestOffice.Name, work.Duration)
-		msg += checkOutNote(work, shiftEndTime, now)
+		msg += checkOutNote(work)
 
 		_ = s.NotificationCreate(ctx, &NotificationCreateParams{
 			Type:    "info",
@@ -758,13 +774,29 @@ func shiftWindow(shift models.Shift, date time.Time) (start, end time.Time, ok b
 	return start, end, true
 }
 
+// attendanceShift is the shift of an attendance with the hours it had when the attendance was recorded.
+func attendanceShift(att *models.Attendance) models.Shift {
+	shift := att.Shift
+	// Empty only if a version without these columns wrote the row, e.g. during a rollback.
+	if att.ShiftStart != "" && att.ShiftEnd != "" {
+		shift.StartTime, shift.EndTime = att.ShiftStart, att.ShiftEnd
+	}
+	return shift
+}
+
 // isLate counts whole minutes, as the pages show them: for a shift at 08:00, 08:00:59 is on time and 08:01 is late.
 func isLate(timeIn, shiftStart time.Time) bool {
 	return !timeIn.Before(shiftStart.Add(time.Minute))
 }
 
-// maxAfterShift is how long after the shift end a check-out can still be real. Later means it was forgotten.
-const maxAfterShift = 24 * time.Hour
+const (
+	// askAfterShift: real overtime can be this long, but so can a forgotten check-out. Only the employee knows.
+	askAfterShift = 6 * time.Hour
+	// maxAfterShift is how long after the shift end a check-out can still be real. Later means it was forgotten.
+	maxAfterShift = 24 * time.Hour
+)
+
+const statusOutForgot = "forgot"
 
 // workResult holds the values saved when a session is closed or corrected.
 type workResult struct {
@@ -775,15 +807,10 @@ type workResult struct {
 }
 
 // calculateWork counts work from the shift start (coming early is not counted) and overtime from the shift end.
-// A forgotten check-out counts up to the shift end, without overtime.
 func calculateWork(shiftStart, shiftEnd, timeIn, timeOut time.Time) workResult {
 	work := workResult{StatusOut: "on_time"}
 	if timeOut.Before(shiftEnd) {
 		work.StatusOut = "early_leave"
-	}
-
-	if timeOut.After(shiftEnd.Add(maxAfterShift)) {
-		timeOut = shiftEnd
 	}
 
 	workStart := timeIn
@@ -801,10 +828,31 @@ func calculateWork(shiftStart, shiftEnd, timeIn, timeOut time.Time) workResult {
 	return work
 }
 
+// closeWork calculates a check-out at now. Long after the shift end, reason tells whether it was overtime
+// or a forgotten check-out; a forgotten one counts up to the shift end, without overtime.
+func closeWork(shiftStart, shiftEnd, timeIn, now time.Time, reason string) (workResult, error) {
+	forgot := now.After(shiftEnd.Add(maxAfterShift))
+	if !forgot && now.After(shiftEnd.Add(askAfterShift)) {
+		if reason == "" {
+			return workResult{}, &helpers.FieldError{
+				Field:   "checkout_reason",
+				Message: fmt.Sprintf("Shift Anda selesai %s. Anda lembur atau lupa check-out?", shiftEnd.Format("02/01/2006 15:04")),
+			}
+		}
+		forgot = reason == statusOutForgot
+	}
+	if !forgot {
+		return calculateWork(shiftStart, shiftEnd, timeIn, now), nil
+	}
+	work := calculateWork(shiftStart, shiftEnd, timeIn, shiftEnd)
+	work.StatusOut = statusOutForgot
+	return work, nil
+}
+
 // checkOutNote is the last part of the check-out notification.
-func checkOutNote(work workResult, shiftEnd, now time.Time) string {
-	if now.After(shiftEnd.Add(maxAfterShift)) {
-		return ". Check-out lebih dari sehari setelah shift selesai, jadi dihitung sampai jam selesai shift. Hubungi HR kalau perlu dikoreksi"
+func checkOutNote(work workResult) string {
+	if work.StatusOut == statusOutForgot {
+		return ". Tercatat lupa check-out, jadi dihitung sampai jam selesai shift. Hubungi HR kalau perlu dikoreksi"
 	}
 	if work.OvertimeMinutes > 0 {
 		return fmt.Sprintf(" (Lembur: %d menit)", work.OvertimeMinutes)
@@ -836,8 +884,12 @@ func buildShiftOccurrences(assignments []models.UserShiftAssignment, attendances
 			if date.Before(assignment.StartDate) || (assignment.EndDate != nil && date.After(*assignment.EndDate)) {
 				continue
 			}
-			start, end, ok := shiftWindow(assignment.Shift, date)
 			k := key{assignment.ShiftID, date.Format("2006-01-02")}
+			shift := assignment.Shift
+			if recorded[k] != nil {
+				shift = attendanceShift(recorded[k])
+			}
+			start, end, ok := shiftWindow(shift, date)
 			if !ok || seen[k] {
 				continue
 			}
@@ -1177,7 +1229,7 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 	}
 
 	// Same calculation as check-in and check-out, based on the date of the record
-	shiftStartTime, shiftEndTime, ok := shiftWindow(existing.Shift, existing.Date)
+	shiftStartTime, shiftEndTime, ok := shiftWindow(attendanceShift(existing), existing.Date)
 	if !ok {
 		s.Logger.LogEndWithError("AttendanceCorrect", "Shift %d has invalid hours", existing.ShiftID)
 		return nil, errInvalidShiftHours
@@ -1445,7 +1497,7 @@ func (s *Services) AttendanceLateStats(ctx context.Context, dateFrom, dateTo *st
 	for i, att := range result.Data {
 		// Late minutes count from the shift start on the record's date (correct for a night shift after midnight)
 		lateMinutes := 0
-		if start, _, ok := shiftWindow(att.Shift, att.Date); ok && att.TimeIn != nil {
+		if start, _, ok := shiftWindow(attendanceShift(&att), att.Date); ok && att.TimeIn != nil {
 			lateMinutes = max(0, int(att.TimeIn.Sub(start).Minutes()))
 		}
 

@@ -208,7 +208,6 @@ func TestCalculateWork(t *testing.T) {
 		{"day: overtime past midnight", dayShift, "2026-12-10 08:00", "2026-12-11 00:30", workResult{"on_time", "16h 30m", 990, 450}},
 		{"day: left before the start", dayShift, "2026-12-10 07:00", "2026-12-10 07:30", workResult{"early_leave", "0h 0m", 0, 0}},
 		{"day: came after the end", dayShift, "2026-12-10 18:00", "2026-12-10 19:00", workResult{"on_time", "1h 0m", 60, 60}},
-		{"day: forgotten for a week", dayShift, "2026-12-10 08:00", "2026-12-17 09:00", workResult{"on_time", "9h 0m", 540, 0}},
 		{"night: overtime", nightShift, "2026-12-10 22:00", "2026-12-11 06:30", workResult{"on_time", "8h 30m", 510, 30}},
 		{"night: left before midnight", nightShift, "2026-12-10 22:00", "2026-12-10 23:00", workResult{"early_leave", "1h 0m", 60, 0}},
 	} {
@@ -221,5 +220,42 @@ func TestCalculateWork(t *testing.T) {
 				t.Errorf("got %+v, want %+v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestCloseWork(t *testing.T) {
+	start, end, _ := shiftWindow(dayShift, testTime("2026-12-10 00:00"))
+	forgot := workResult{"forgot", "9h 0m", 540, 0}
+	for _, c := range []struct {
+		name, out, reason string
+		want              workResult
+		ask               bool
+	}{
+		{"six hours later is not asked", "2026-12-10 23:00", "", workResult{"on_time", "15h 0m", 900, 360}, false},
+		{"later is asked", "2026-12-11 08:00", "", workResult{}, true},
+		{"overtime", "2026-12-11 08:00", "overtime", workResult{"on_time", "24h 0m", 1440, 900}, false},
+		{"forgot", "2026-12-11 08:00", "forgot", forgot, false},
+		{"after more than a day it was forgotten", "2026-12-11 17:01", "overtime", forgot, false},
+		{"an answer nobody asked for is ignored", "2026-12-10 18:00", "forgot", workResult{"on_time", "10h 0m", 600, 60}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := closeWork(start, end, testTime("2026-12-10 08:00"), testTime(c.out), c.reason)
+			if (err != nil) != c.ask || got != c.want {
+				t.Errorf("got %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+// The hours recorded at check-in stay valid when HR edits the shift afterwards.
+func TestEditedShiftKeepsRecordedHours(t *testing.T) {
+	edited := testShift(1, "09:00", "18:00")
+	att := testAttendance(1, edited, "2026-12-10", "2026-12-10 08:30", "")
+	att.ShiftStart, att.ShiftEnd = "08:00", "17:00"
+	now := testTime("2026-12-10 12:00")
+	rows := []models.Attendance{att}
+	r := buildTodayStatus(now, &att, buildShiftOccurrences([]models.UserShiftAssignment{testAssignment(edited)}, rows, now), rows)
+	if r.TodaysShifts[0].StartTime != "08:00" || r.CurrentAction.Shift.EndTime != "17:00" {
+		t.Errorf("card %s, action until %s", r.TodaysShifts[0].StartTime, r.CurrentAction.Shift.EndTime)
 	}
 }

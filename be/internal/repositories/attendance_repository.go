@@ -285,7 +285,7 @@ func (r *AttendanceRepository) FindLateTrend(tx *gorm.DB, dateFrom, dateTo *stri
 	err := r.lateQuery(tx, dateFrom, dateTo, userID).
 		Joins("LEFT JOIN shifts ON shifts.id = attendances.shift_id").
 		Select(`date, COUNT(*) AS late_count,
-			COALESCE(SUM(GREATEST(0, TIMESTAMPDIFF(MINUTE, TIMESTAMP(date, shifts.start_time), time_in))), 0) AS total_minutes`).
+			COALESCE(SUM(GREATEST(0, TIMESTAMPDIFF(MINUTE, TIMESTAMP(date, COALESCE(NULLIF(shift_start, ''), shifts.start_time)), time_in))), 0) AS total_minutes`).
 		Group("date").Order("date").Scan(&days).Error
 	return days, err
 }

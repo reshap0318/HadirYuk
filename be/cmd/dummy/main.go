@@ -118,6 +118,7 @@ func main() {
 			logger.Printf("  %-28s -> absent (roll=%d), no record created", email, roll)
 			continue
 		}
+		record.ShiftStart, record.ShiftEnd = shift.StartTime, shift.EndTime
 
 		if *dryRun {
 			logger.Printf("  [dry-run] %-28s -> %-7s check-in %s (roll=%d)", email, record.Status, record.TimeIn.Format("15:04"), roll)

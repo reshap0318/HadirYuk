@@ -197,7 +197,9 @@ HadirYuk
 - **Edge Cases:**
   - Check-out sebelum minimum window (`shiftEnd - flexi_minutes`): **BLOCK** dengan error "Belum waktunya check-out. Check-out dapat dilakukan setelah [HH:mm]"
   - Check-out lembur (> `shiftEnd`): `overtime_minutes` dihitung dan disimpan
-  - Check-out lebih dari 24 jam setelah `shiftEnd` dianggap lupa: durasi dihitung sampai `shiftEnd` tanpa lembur, dan HR bisa mengoreksinya
+  - Check-out lebih dari 6 jam setelah `shiftEnd` (GPS maupun QR): tanya "lembur atau lupa check-out?". Lembur: dihitung penuh. Lupa: durasi dihitung sampai `shiftEnd` tanpa lembur, `status_out = forgot`, dan HR bisa mengoreksinya
+  - Check-out lebih dari 24 jam setelah `shiftEnd` langsung dianggap lupa, tanpa pertanyaan
+  - Jam shift diubah setelah check-in: absensi itu tetap memakai jam shift saat check-in
   - User lupa check-out: session tetap aktif, block check-in baru sampai di-checkout (cross-day scenario)
   - Check-out di lokasi berbeda dari check-in: allow (validasi terhadap kantor terdekat, bukan kantor check-in)
 
