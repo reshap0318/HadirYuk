@@ -29,6 +29,18 @@ type ShiftAssignmentUpdateRequest struct {
 	EndDate   string `json:"end_date" validate:"required"`
 }
 
+// ShiftBulkAssignResponse reports what a bulk assign saved and what it skipped. Both lists are never null.
+type ShiftBulkAssignResponse struct {
+	Assigned []ShiftAssignmentDTO    `json:"assigned"`
+	Skipped  []ShiftAssignSkippedDTO `json:"skipped"`
+}
+
+type ShiftAssignSkippedDTO struct {
+	UserID uint   `json:"user_id"`
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
 type ShiftAssignmentDTO struct {
 	ID        uint               `json:"id"`
 	UserID    uint               `json:"user_id"`

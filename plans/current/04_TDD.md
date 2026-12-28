@@ -390,16 +390,16 @@ erDiagram
 |----------|--------|------|------------|-----------------|------------------|
 | `/api/attendance/checkin` | POST | ✅ | `attendance.checkin` | `{ "lat": float, "lng": float, "image": "uuid-string" }` | `{ "code": 201, "message": "Check-in berhasil", "data": { "id": 1, "time_in": "...", "status": "present", "distance_meters": 45.2 } }` |
 | `/api/attendance/checkout` | POST | ✅ | `attendance.checkout` | `{ "lat": float, "lng": float, "image": "uuid-string" }` | `{ "code": 200, "message": "Check-out berhasil", "data": { "id": 1, "time_out": "...", "duration": "8h 0m", "overtime_minutes": 0 } }` |
-| `/api/attendance/today` | GET | ✅ | baseline | - | `{ "code": 200, "message": "...", "data": { "sessions": [...], "current_action": { "action": "checkin\|checkout\|done", "shift": {...}, "cross_day_session": {...} }, "todays_shifts": [...] } }` |
+| `/api/attendance/today` | GET | ✅ | baseline | - | `{ "code": 200, "message": "...", "data": { "sessions": [...], "current_action": { "action": "checkin\|checkout\|waiting\|done", "shift": {...}, "cross_day_session": {...} }, "todays_shifts": [{ ..., "status": "not_started\|active\|completed\|missed" }] } }` |
 | `/api/attendance/nearest-office` | POST | ✅ | baseline | `{ "latitude": float, "longitude": float }` | `{ "code": 200, "message": "Nearest office found", "data": { "id": 1, "name": "...", "latitude": float, "longitude": float, "radius_meters": 100, "distance": 45.2 } }` |
 
 > **Note:** QR code check-in/out (`/api/attendance/checkin/qr`, `/api/attendance/checkout/qr`), attendance history, stats, correction, and late-statistics endpoints are **NOT YET IMPLEMENTED**. They remain in the plan for future phases.
 
 > **Photo Validation:** Backend validates the `image` UUID by checking file existence in `storage/tmp`, verifying file extension (`.jpg`, `.jpeg`, `.png`, `.webp`), and ensuring file size ≤ 5MB. On success, the file is moved from `storage/tmp` to `storage/attendance-evidence`.
 
-> **Check-in Window Logic:** User can check-in within `[shiftStart - 15min, shiftEnd]`. Status is `present` if check-in is within `[shiftStart - 15min, shiftStart + 15min]`, otherwise `late`. Check-in outside this window is rejected.
+> **Check-in Window Logic:** User can check-in within `[shiftStart - flexi_minutes, shiftEnd]`. Status is `present` up to and including the minute of `shiftStart`, `late` from one minute after it (08:00 shift: late from 08:01); `flexi_minutes` does not excuse lateness. Check-in outside this window is rejected.
 
-> **Check-out Window Logic:** User can check-out from `shiftEnd - 15min` onwards. Check-out before `shiftEnd - 15min` is rejected. Check-out after `shiftEnd + 15min` triggers `overtime_minutes` calculation (from `shiftEnd + 15min`).
+> **Check-out Window Logic:** User can check-out from `shiftEnd - flexi_minutes` onwards. Check-out before that is rejected. Check-out before `shiftEnd` is `early_leave`; after `shiftEnd`, `overtime_minutes` is counted from `shiftEnd`. More than 24 hours after `shiftEnd` it counts as forgotten: duration up to `shiftEnd`, no overtime.
 
 > **Auto-Detect Shift:** Backend uses `findApplicableShift()` to determine which shift the user should check-in/out based on the current time. No `shift_id` is required from the frontend.
 
@@ -414,15 +414,17 @@ erDiagram
 | `/api/shifts/:id` | GET | ✅ | baseline | - | `{ "code": 200, "message": "...", "data": { "id": 1, ... } }` |
 | `/api/shifts/:id` | PUT | ✅ | `shift.update` | `{ "name": "string", "start_time": "08:00", "end_time": "17:00", "break_duration": 60, "flexi_minutes": 15 }` | `{ "code": 200, "message": "...", "data": { "id": 1, ... } }` |
 | `/api/shifts/:id` | DELETE | ✅ | `shift.delete` | - | `{ "code": 200, "message": "Shift deleted successfully" }` |
-| `/api/shifts/assignments` | POST | ✅ | `shift-assign.create` | `{ "users": [1,2,3], "shift": 1, "start_date": "...", "end_date": "..." }` | `{ "code": 200, "message": "Shift assigned successfully" }` |
+| `/api/shifts/assignments` | POST | ✅ | `shift-assign.create` | `{ "users": [1,2,3], "shift": 1, "start_date": "...", "end_date": "..." }` | 201: `{ "code": 201, "message": "...", "data": { "assigned": [{ "id": 1, "user_id": 1, ... }], "skipped": [{ "user_id": 2, "name": "...", "reason": "..." }] } }`; 422 if nothing was assigned |
 | `/api/shifts/assignments/:id` | PUT | ✅ | `shift-assign.update` | `{ "users": [1,2,3], "shift": 1, "start_date": "...", "end_date": "..." }` | `{ "code": 200, "message": "Shift assignment updated successfully" }` |
 | `/api/shifts/assignments/:id` | DELETE | ✅ | `shift-assign.delete` | - | `{ "code": 200, "message": "Shift assignment deleted successfully" }` |
 
 > **Note:** Both `start_date` and `end_date` are required fields.
-| `/api/shifts/schedule` | GET | ✅ | baseline | `?user=1&month=YYYY-MM` | `{ "code": 200, "message": "...", "data": { "schedule": [...] } }` |
+| `/api/shifts/schedule` | GET | ✅ | baseline | `?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD&page=1&page_size=50` (max. one year) | Paginated, sorted by name |
 | `/api/shifts/assignments` | GET | ✅ | `shift-assign.index` | `?page=1&page_size=20&search=string` | Paginated response |
 | `/api/shifts/assignments/:user_id` | GET | ✅ | `shift-assign.index` | - | `[{ "id": 1, "user_id": 1, "shift_id": 1, "start_date": "...", "end_date": "...", "is_active": true }]` |
 | `/api/shifts/assignments/:user_id/active` | GET | ✅ | `shift-assign.index` | - | `{ "code": 200, "message": "...", "data": { "id": 1, ... } }` |
+
+> **Note:** Schedule and assignment endpoints only return the caller's own data (403 for another user's) unless the caller has `attendance.view-all` or may create, update or delete assignments. The shift of an assignment that has already started cannot be changed: end it and create a new one.
 
 ### §4.4 User Management Endpoints
 
@@ -529,9 +531,9 @@ erDiagram
 |------------|---------------------|
 | `attendance.checkin` | POST /api/attendance/checkin |
 | `attendance.checkout` | POST /api/attendance/checkout |
-| `attendance.view-all` | GET /api/attendance/history?user=all (NOT YET IMPLEMENTED) |
+| `attendance.view-all` | GET /api/attendance/history?user=all; other employees in GET /api/shifts/schedule and /api/shifts/assignments* |
 | `attendance.export` | GET /api/reports/attendance/export/* (NOT YET IMPLEMENTED) |
-| `attendance.correct` | PUT /api/attendance/:id/correct (NOT YET IMPLEMENTED) |
+| `attendance.correct` | PUT /api/attendance/:id/correct |
 | `shift.create` | POST /api/shifts |
 | `shift.update` | PUT /api/shifts/:id |
 | `shift.delete` | DELETE /api/shifts/:id |

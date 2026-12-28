@@ -291,7 +291,6 @@ onMounted(async () => {
             </template>
           </UiButton>
           <UiButton
-            v-if="item.time_out"
             v-permission="['attendance.correct']"
             size="sm"
             outline

@@ -4,9 +4,9 @@ import "github.com/reshap0318/hadirYuk/internal/models"
 
 type ShiftRequest struct {
 	Name          string  `json:"name" validate:"required,min=3,max=50"`
-	StartTime     string  `json:"start_time" validate:"required"`
-	EndTime       string  `json:"end_time" validate:"required"`
-	BreakDuration int     `json:"break_duration" validate:"required,min=0"`
+	StartTime     string  `json:"start_time" validate:"required,datetime=15:04"`
+	EndTime       string  `json:"end_time" validate:"required,datetime=15:04"`
+	BreakDuration int     `json:"break_duration" validate:"min=0"`
 	FlexiMinutes  int     `json:"flexi_minutes" validate:"min=0"`
 	ColorCode     string  `json:"color_code" validate:"required"`
 	TotalHours    float64 `json:"total_hours"`

@@ -48,7 +48,8 @@ func (r *UserShiftAssignmentRepository) FindAllActiveForUserDate(tx *gorm.DB, us
 	query := db.Model(&models.UserShiftAssignment{}).
 		Where("user_id = ? AND is_active = ?", userID, true).
 		Where("start_date <= ?", dateStr).
-		Where("end_date IS NULL OR end_date >= ?", dateStr)
+		Where("end_date IS NULL OR end_date >= ?", dateStr).
+		Where("shift_id IN (?)", db.Model(&models.Shift{}).Select("id"))
 
 	for _, preload := range preloads {
 		query = query.Preload(preload)
@@ -59,6 +60,18 @@ func (r *UserShiftAssignmentRepository) FindAllActiveForUserDate(tx *gorm.DB, us
 		return nil, err
 	}
 	return assignments, nil
+}
+
+// IsShiftInUse reports whether a current or future active assignment of a non-deleted user uses the shift.
+// Yesterday still counts: a night shift may be running and the nightly job has yet to record absences.
+func (r *UserShiftAssignmentRepository) IsShiftInUse(tx *gorm.DB, shiftID uint) (bool, error) {
+	var count int64
+	err := r.getDB(tx).Model(&models.UserShiftAssignment{}).
+		Joins("JOIN users ON users.id = user_shift_assignments.user_id AND users.deleted_at IS NULL").
+		Where("shift_id = ? AND is_active = ?", shiftID, true).
+		Where("end_date IS NULL OR end_date >= ?", time.Now().AddDate(0, 0, -1).Format("2006-01-02")).
+		Count(&count).Error
+	return count > 0, err
 }
 
 // FindByUserIDWithHistory finds all shift assignments for a user (including inactive).
@@ -128,8 +141,8 @@ func (r *UserShiftAssignmentRepository) FindOverlappingAssignments(tx *gorm.DB, 
 
 	// Overlap: new_start <= existing_end (or existing_end is NULL/ongoing)
 	if endDate == nil {
-		// New assignment is ongoing — overlaps with anything that started before or on new_start
-		query = query.Where("end_date IS NULL OR start_date <= ?", startDate)
+		// New assignment is ongoing — overlaps with anything that has not ended before new_start
+		query = query.Where("end_date IS NULL OR ? <= end_date", startDate)
 	} else {
 		// New assignment has end date
 		query = query.Where("(end_date IS NULL OR ? <= end_date) AND start_date <= ?", startDate, *endDate)
@@ -156,7 +169,8 @@ func (r *UserShiftAssignmentRepository) FindAllActiveForUserDateRange(tx *gorm.D
 	query := db.Model(&models.UserShiftAssignment{}).
 		Where("user_id = ? AND is_active = ?", userID, true).
 		Where("start_date <= ?", endStr).
-		Where("end_date IS NULL OR end_date >= ?", startStr)
+		Where("end_date IS NULL OR end_date >= ?", startStr).
+		Where("shift_id IN (?)", db.Model(&models.Shift{}).Select("id"))
 
 	for _, preload := range preloads {
 		query = query.Preload(preload)
@@ -178,7 +192,9 @@ func (r *UserShiftAssignmentRepository) FindAllInDateRange(tx *gorm.DB, startDat
 	query := db.Model(&models.UserShiftAssignment{}).
 		Where("is_active = ?", true).
 		Where("start_date <= ?", endStr).
-		Where("end_date IS NULL OR end_date >= ?", startStr)
+		Where("end_date IS NULL OR end_date >= ?", startStr).
+		// Deleting a user or shift leaves its assignments behind.
+		Where("user_id IN (?) AND shift_id IN (?)", db.Model(&models.User{}).Select("id"), db.Model(&models.Shift{}).Select("id"))
 
 	for _, preload := range preloads {
 		query = query.Preload(preload)
@@ -192,7 +208,7 @@ func (r *UserShiftAssignmentRepository) FindAllInDateRange(tx *gorm.DB, startDat
 }
 
 // FindAllWithSearch finds all assignments with search on user name, email, and shift name.
-func (r *UserShiftAssignmentRepository) FindAllWithSearch(tx *gorm.DB, opts *QueryOptions, startDate, endDate *time.Time) (*PagedResult[models.UserShiftAssignment], error) {
+func (r *UserShiftAssignmentRepository) FindAllWithSearch(tx *gorm.DB, opts *QueryOptions, userID *uint, startDate, endDate *time.Time) (*PagedResult[models.UserShiftAssignment], error) {
 	db := r.getDB(tx)
 	var instance *models.UserShiftAssignment
 
@@ -201,6 +217,10 @@ func (r *UserShiftAssignmentRepository) FindAllWithSearch(tx *gorm.DB, opts *Que
 	// Preload relations
 	for _, preload := range opts.Preloads {
 		query = query.Preload(preload)
+	}
+
+	if userID != nil {
+		query = query.Where("user_shift_assignments.user_id = ?", *userID)
 	}
 
 	// Search with JOINs

@@ -19,9 +19,9 @@ func SeedPermissions(db *gorm.DB) map[string]uint {
 		// Attendance
 		{"attendance.checkin", "Can check-in (geotagging)"},
 		{"attendance.checkout", "Can check-out (geotagging)"},
-		{"attendance.view-all", "Can view all attendance history (NOT YET IMPLEMENTED)"},
+		{"attendance.view-all", "Can view attendance, schedule and shift assignments of all employees"},
 		{"attendance.export", "Can export attendance report (NOT YET IMPLEMENTED)"},
-		{"attendance.correct", "Can correct attendance record (NOT YET IMPLEMENTED)"},
+		{"attendance.correct", "Can correct attendance record"},
 		// Shift
 		{"shift.index", "Can view shift list"},
 		{"shift.create", "Can create new shift"},

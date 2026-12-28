@@ -99,6 +99,7 @@ const error = ref<string | null>(null)
 let scanner: Html5Qrcode | null = null
 
 async function startScanner() {
+  if (scanning.value) return
   console.log('[QRScanner] startScanner called, disabled:', props.disabled)
 
   if (props.disabled) {
@@ -192,7 +193,7 @@ function forceStop() {
   error.value = null
 }
 
-defineExpose({ forceStop })
+defineExpose({ forceStop, startScanner, scanning })
 
 onBeforeUnmount(() => {
   if (scanner) {

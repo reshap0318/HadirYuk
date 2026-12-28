@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -12,6 +14,26 @@ import (
 	"github.com/reshap0318/hadirYuk/internal/models"
 	"github.com/reshap0318/hadirYuk/internal/repositories"
 )
+
+// parseAssignmentDates reads DATE values in server time: a UTC midnight compares later than
+// the same DATE in the database. An empty end means ongoing.
+func parseAssignmentDates(start, end string) (time.Time, *time.Time, error) {
+	startDate, err := time.ParseInLocation("2006-01-02", start, time.Local)
+	if err != nil {
+		return time.Time{}, nil, &helpers.FieldError{Field: "start_date", Message: "Format tanggal tidak valid, gunakan YYYY-MM-DD"}
+	}
+	if end == "" {
+		return startDate, nil, nil
+	}
+	endDate, err := time.ParseInLocation("2006-01-02", end, time.Local)
+	if err != nil {
+		return time.Time{}, nil, &helpers.FieldError{Field: "end_date", Message: "Format tanggal tidak valid, gunakan YYYY-MM-DD"}
+	}
+	if endDate.Before(startDate) {
+		return time.Time{}, nil, &helpers.FieldError{Field: "end_date", Message: "Tanggal selesai tidak boleh sebelum tanggal mulai"}
+	}
+	return startDate, &endDate, nil
+}
 
 // ShiftAssignToUser assigns a shift to a user.
 func (s *Services) ShiftAssignToUser(ctx context.Context, req dtos.ShiftAssignmentRequest) (*dtos.ShiftAssignmentDTO, error) {
@@ -31,21 +53,10 @@ func (s *Services) ShiftAssignToUser(ctx context.Context, req dtos.ShiftAssignme
 		return nil, &helpers.FieldError{Field: "shift_id", Message: "Shift not found"}
 	}
 
-	// Parse dates first
-	startDate, err := time.Parse("2006-01-02", req.StartDate)
+	startDate, endDate, err := parseAssignmentDates(req.StartDate, req.EndDate)
 	if err != nil {
-		s.Logger.LogEndWithError("ShiftAssignToUser", "Invalid start_date format: %v", err)
-		return nil, &helpers.FieldError{Field: "start_date", Message: "Invalid date format, use YYYY-MM-DD"}
-	}
-
-	var endDate *time.Time
-	if req.EndDate != "" {
-		parsedEnd, err := time.Parse("2006-01-02", req.EndDate)
-		if err != nil {
-			s.Logger.LogEndWithError("ShiftAssignToUser", "Invalid end_date format: %v", err)
-			return nil, &helpers.FieldError{Field: "end_date", Message: "Invalid date format, use YYYY-MM-DD"}
-		}
-		endDate = &parsedEnd
+		s.Logger.LogEndWithError("ShiftAssignToUser", "Invalid dates: %v", err)
+		return nil, err
 	}
 
 	// Check for overlapping active assignment (same user + shift)
@@ -101,7 +112,7 @@ func (s *Services) ShiftAssignToUser(ctx context.Context, req dtos.ShiftAssignme
 }
 
 // ShiftBulkAssign assigns a shift to multiple users at once.
-func (s *Services) ShiftBulkAssign(ctx context.Context, req dtos.ShiftBulkAssignRequest) ([]dtos.ShiftAssignmentDTO, error) {
+func (s *Services) ShiftBulkAssign(ctx context.Context, req dtos.ShiftBulkAssignRequest) (*dtos.ShiftBulkAssignResponse, error) {
 	s.Logger.LogStart("ShiftBulkAssign", "Bulk assigning shift ID: %d to %d users", req.Shift, len(req.Users))
 
 	// Check shift exists
@@ -111,37 +122,38 @@ func (s *Services) ShiftBulkAssign(ctx context.Context, req dtos.ShiftBulkAssign
 		return nil, &helpers.FieldError{Field: "shift", Message: "Shift not found"}
 	}
 
-	// Parse dates
-	startDate, err := time.Parse("2006-01-02", req.StartDate)
+	startDate, endDate, err := parseAssignmentDates(req.StartDate, req.EndDate)
 	if err != nil {
-		s.Logger.LogEndWithError("ShiftBulkAssign", "Invalid start_date format: %v", err)
-		return nil, &helpers.FieldError{Field: "start_date", Message: "Invalid date format, use YYYY-MM-DD"}
+		s.Logger.LogEndWithError("ShiftBulkAssign", "Invalid dates: %v", err)
+		return nil, err
 	}
 
-	endDate, err := time.Parse("2006-01-02", req.EndDate)
-	if err != nil {
-		s.Logger.LogEndWithError("ShiftBulkAssign", "Invalid end_date format: %v", err)
-		return nil, &helpers.FieldError{Field: "end_date", Message: "Invalid date format, use YYYY-MM-DD"}
+	result := &dtos.ShiftBulkAssignResponse{
+		Assigned: []dtos.ShiftAssignmentDTO{},
+		Skipped:  []dtos.ShiftAssignSkippedDTO{},
 	}
-
-	var results []dtos.ShiftAssignmentDTO
+	skip := func(userID uint, name, reason string) {
+		s.Logger.LogWarn("ShiftBulkAssign", "Skipping user ID: %d: %s", userID, reason)
+		result.Skipped = append(result.Skipped, dtos.ShiftAssignSkippedDTO{UserID: userID, Name: name, Reason: reason})
+	}
 
 	for _, userID := range req.Users {
 		// Check user exists
 		user, err := s.repo.User.FindByID(nil, userID)
 		if err != nil {
-			s.Logger.LogWarn("ShiftBulkAssign", "User not found, skipping user ID: %d", userID)
+			skip(userID, "", "Karyawan tidak ditemukan")
 			continue
 		}
 
 		// Check for overlapping active assignment (same user + shift)
-		overlapping, err := s.repo.UserShiftAssignment.FindOverlappingAssignments(nil, userID, req.Shift, startDate, &endDate, 0)
+		overlapping, err := s.repo.UserShiftAssignment.FindOverlappingAssignments(nil, userID, req.Shift, startDate, endDate, 0)
 		if err != nil {
 			s.Logger.LogWarn("ShiftBulkAssign", "Failed to check existing assignment for user ID: %d: %v", userID, err)
+			skip(userID, user.Name, "Gagal memeriksa penugasan yang sudah ada")
 			continue
 		}
 		if len(overlapping) > 0 {
-			s.Logger.LogWarn("ShiftBulkAssign", "User ID: %d already has an overlapping shift assignment, skipping", userID)
+			skip(userID, user.Name, "Sudah punya penugasan shift ini pada periode tersebut")
 			continue
 		}
 
@@ -150,13 +162,13 @@ func (s *Services) ShiftBulkAssign(ctx context.Context, req dtos.ShiftBulkAssign
 			ShiftID:   req.Shift,
 			StartDate: startDate,
 			IsActive:  true,
-			EndDate:   &endDate,
+			EndDate:   endDate,
 		}
 
-		var result *models.UserShiftAssignment
+		var created *models.UserShiftAssignment
 		res, txErr := s.repo.TxManager.WithinTransactionWithResult(func(tx *gorm.DB) (interface{}, error) {
 			var err error
-			result, err = s.repo.UserShiftAssignment.Create(tx, assignment)
+			created, err = s.repo.UserShiftAssignment.Create(tx, assignment)
 			if err != nil {
 				return nil, err
 			}
@@ -173,24 +185,44 @@ func (s *Services) ShiftBulkAssign(ctx context.Context, req dtos.ShiftBulkAssign
 				},
 			})
 
-			return result, nil
+			return created, nil
 		})
 		if txErr != nil {
 			s.Logger.LogWarn("ShiftBulkAssign", "Failed to assign shift to user ID: %d: %v", userID, txErr)
+			skip(userID, user.Name, "Gagal menyimpan penugasan")
 			continue
 		}
 
-		result = res.(*models.UserShiftAssignment)
-		dto := dtos.ToShiftAssignmentDTO(result)
-		results = append(results, dto)
+		result.Assigned = append(result.Assigned, dtos.ToShiftAssignmentDTO(res.(*models.UserShiftAssignment)))
 	}
 
-	s.Logger.LogEnd("ShiftBulkAssign", "Bulk assign completed: %d of %d users assigned", len(results), len(req.Users))
-	return results, nil
+	s.Logger.LogEnd("ShiftBulkAssign", "Bulk assign completed: %d of %d users assigned", len(result.Assigned), len(req.Users))
+	if len(result.Assigned) == 0 {
+		reasons := make([]string, len(result.Skipped))
+		for i, sk := range result.Skipped {
+			name := sk.Name
+			if name == "" {
+				name = fmt.Sprintf("ID %d", sk.UserID)
+			}
+			reasons[i] = name + ": " + sk.Reason
+		}
+		return nil, &helpers.CustomError{Status: http.StatusUnprocessableEntity, Message: "Tidak ada penugasan yang dibuat. " + strings.Join(reasons, "; ")}
+	}
+	return result, nil
+}
+
+// canViewAllAssignments: whoever manages assignments must see them, also a custom role without attendance.view-all.
+func (s *Services) canViewAllAssignments(ctx context.Context) bool {
+	return s.Access.HasPermission(ctx, "attendance.view-all", "shift-assign.create", "shift-assign.update", "shift-assign.delete")
 }
 
 // ShiftGetUserAssignments returns paginated shift assignments for a specific user.
+// Someone else's assignments need canViewAllAssignments.
 func (s *Services) ShiftGetUserAssignments(ctx context.Context, userID uint, opts *repositories.QueryOptions) (*repositories.PagedResult[dtos.ShiftAssignmentDTO], error) {
+	if userID != helpers.GetCallerID(ctx) && !s.canViewAllAssignments(ctx) {
+		return nil, helpers.ErrForbidden
+	}
+
 	if opts == nil {
 		opts = &repositories.QueryOptions{}
 	}
@@ -221,6 +253,7 @@ func (s *Services) ShiftGetUserAssignments(ctx context.Context, userID uint, opt
 }
 
 // ShiftGetAllAssignments returns paginated shift assignments with search and date range filter.
+// Without canViewAllAssignments only the caller's own assignments are returned.
 func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositories.QueryOptions, startDate, endDate *time.Time) (*repositories.PagedResult[dtos.ShiftAssignmentDTO], error) {
 	if opts == nil {
 		opts = &repositories.QueryOptions{}
@@ -235,7 +268,12 @@ func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositorie
 		opts.Preloads = []string{"User", "Shift"}
 	}
 
-	result, err := s.repo.UserShiftAssignment.FindAllWithSearch(nil, opts, startDate, endDate)
+	var onlyUser *uint
+	if !s.canViewAllAssignments(ctx) {
+		callerID := helpers.GetCallerID(ctx)
+		onlyUser = &callerID
+	}
+	result, err := s.repo.UserShiftAssignment.FindAllWithSearch(nil, opts, onlyUser, startDate, endDate)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +293,12 @@ func (s *Services) ShiftGetAllAssignments(ctx context.Context, opts *repositorie
 }
 
 // ShiftGetUserActiveAssignment returns the active shift assignment for a user.
+// Someone else's assignment needs canViewAllAssignments.
 func (s *Services) ShiftGetUserActiveAssignment(ctx context.Context, userID uint) (*dtos.ShiftAssignmentDTO, error) {
+	if userID != helpers.GetCallerID(ctx) && !s.canViewAllAssignments(ctx) {
+		return nil, helpers.ErrForbidden
+	}
+
 	assignment, err := s.repo.UserShiftAssignment.FindByUserID(nil, userID, "User", "Shift")
 	if err != nil {
 		return nil, helpers.ErrNotFound
@@ -283,20 +326,25 @@ func (s *Services) ShiftUpdateAssignment(ctx context.Context, id uint, req dtos.
 		return nil, &helpers.FieldError{Field: "shift", Message: "Shift not found"}
 	}
 
-	startDate, err := time.Parse("2006-01-02", req.StartDate)
-	if err != nil {
-		s.Logger.LogEndWithError("ShiftUpdateAssignment", "Invalid start_date format: %v", err)
-		return nil, &helpers.FieldError{Field: "start_date", Message: "Invalid date format, use YYYY-MM-DD"}
+	// Changing the shift of days that already passed would leave the old attendances without an assignment
+	// and make the nightly job mark the employee absent for the new shift.
+	if existing.ShiftID != req.Shift {
+		attended, err := s.repo.Attendance.Exists(nil, map[string]interface{}{
+			"user_id": existing.UserID, "shift_id": existing.ShiftID, "date": existing.StartDate.Format("2006-01-02"),
+		})
+		if err != nil {
+			return nil, err
+		}
+		if attended || existing.StartDate.Before(startOfDay(time.Now())) {
+			s.Logger.LogEndWithError("ShiftUpdateAssignment", "Assignment %d has already started", id)
+			return nil, &helpers.FieldError{Field: "shift", Message: "Penugasan sudah berjalan. Akhiri penugasan ini, lalu buat penugasan baru untuk shift lain"}
+		}
 	}
 
-	var endDate *time.Time
-	if req.EndDate != "" {
-		end, err := time.Parse("2006-01-02", req.EndDate)
-		if err != nil {
-			s.Logger.LogEndWithError("ShiftUpdateAssignment", "Invalid end_date format: %v", err)
-			return nil, &helpers.FieldError{Field: "end_date", Message: "Invalid date format, use YYYY-MM-DD"}
-		}
-		endDate = &end
+	startDate, endDate, err := parseAssignmentDates(req.StartDate, req.EndDate)
+	if err != nil {
+		s.Logger.LogEndWithError("ShiftUpdateAssignment", "Invalid dates: %v", err)
+		return nil, err
 	}
 
 	// Check for overlapping active assignment (same user + shift, exclude current record)

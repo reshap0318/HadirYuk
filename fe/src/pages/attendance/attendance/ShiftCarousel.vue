@@ -22,12 +22,14 @@ function getShiftIcon(shift: ITodaysShift) {
 function getShiftStatusColor(shift: ITodaysShift): string {
   if (shift.status === 'completed') return 'text-purple-600 bg-purple-50'
   if (shift.status === 'active') return 'text-orange-600 bg-orange-50'
+  if (shift.status === 'missed') return 'text-red-600 bg-red-50'
   return 'text-gray-500 bg-gray-50'
 }
 
 function getShiftStatusLabel(shift: ITodaysShift): string {
   if (shift.status === 'completed') return 'Selesai'
   if (shift.status === 'active') return 'Aktif'
+  if (shift.status === 'missed') return 'Terlewat'
   return 'Belum Mulai'
 }
 

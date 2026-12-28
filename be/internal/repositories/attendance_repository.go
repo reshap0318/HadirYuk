@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"errors"
 	"time"
 
 	"github.com/reshap0318/hadirYuk/internal/models"
@@ -17,28 +18,65 @@ func NewAttendanceRepository(db *gorm.DB) *AttendanceRepository {
 	}
 }
 
-// FindByUserAndDate finds attendance records for a specific user on a specific date.
-func (r *AttendanceRepository) FindByUserAndDate(tx *gorm.DB, userID uint, date time.Time, preloads ...string) ([]models.Attendance, error) {
+// ErrSessionClosed means the session already has a check-out.
+var ErrSessionClosed = errors.New("attendance session already closed")
+
+// preloadAttendance loads the relations. A deleted shift is loaded too: its hours are still
+// needed to calculate the attendances that used it.
+func preloadAttendance(query *gorm.DB, preloads []string) *gorm.DB {
+	for _, preload := range preloads {
+		if preload == "Shift" {
+			query = query.Preload(preload, func(db *gorm.DB) *gorm.DB { return db.Unscoped() })
+		} else {
+			query = query.Preload(preload)
+		}
+	}
+	return query
+}
+
+// FindByUserDateRange finds attendance records for a specific user from one date to another (inclusive).
+func (r *AttendanceRepository) FindByUserDateRange(tx *gorm.DB, userID uint, from, to time.Time, preloads ...string) ([]models.Attendance, error) {
 	db := r.getDB(tx)
 	var attendances []models.Attendance
 
-	// Normalize date to start of day
-	startOfDay := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
-	endOfDay := startOfDay.Add(24 * time.Hour)
-
 	query := db.Model(&models.Attendance{}).
-		Where("user_id = ? AND date >= ? AND date < ?", userID, startOfDay, endOfDay)
+		Where("user_id = ? AND date BETWEEN ? AND ?", userID, from.Format("2006-01-02"), to.Format("2006-01-02")).
+		Order("date, id")
 
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
-
-	err := query.Find(&attendances).Error
-	if err != nil {
+	if err := preloadAttendance(query, preloads).Find(&attendances).Error; err != nil {
 		return nil, err
 	}
 
 	return attendances, nil
+}
+
+// FindByIDWithShift finds an attendance record with its shift, also when the shift was deleted.
+func (r *AttendanceRepository) FindByIDWithShift(tx *gorm.DB, id uint) (*models.Attendance, error) {
+	var attendance models.Attendance
+	if err := preloadAttendance(r.getDB(tx), []string{"Shift"}).First(&attendance, id).Error; err != nil {
+		return nil, err
+	}
+	return &attendance, nil
+}
+
+// CloseSession saves a check-out only while the session is still open, so that of two check-outs
+// sent at the same moment the second cannot overwrite the first. Returns ErrSessionClosed if it lost.
+func (r *AttendanceRepository) CloseSession(tx *gorm.DB, id uint, update map[string]interface{}) (*models.Attendance, error) {
+	db := r.getDB(tx)
+
+	res := db.Model(&models.Attendance{}).Where("id = ? AND time_out IS NULL", id).Updates(update)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, ErrSessionClosed
+	}
+
+	var attendance models.Attendance
+	if err := db.First(&attendance, id).Error; err != nil {
+		return nil, err
+	}
+	return &attendance, nil
 }
 
 // FindActiveSessionByUserID finds the active session (TimeIn != nil AND TimeOut == nil) for a user across ALL dates.
@@ -49,33 +87,7 @@ func (r *AttendanceRepository) FindActiveSessionByUserID(tx *gorm.DB, userID uin
 	query := db.Model(&attendance).
 		Where("user_id = ? AND time_in IS NOT NULL AND time_out IS NULL", userID)
 
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
-
-	err := query.First(&attendance).Error
-	if err != nil {
-		return nil, err
-	}
-
-	return &attendance, nil
-}
-
-// FindByUserDateShift finds attendance record for a specific user, date, and shift.
-func (r *AttendanceRepository) FindByUserDateShift(tx *gorm.DB, userID uint, date time.Time, shiftID uint, preloads ...string) (*models.Attendance, error) {
-	db := r.getDB(tx)
-	var attendance models.Attendance
-
-	// Normalize date to start of day
-	startOfDay := time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, date.Location())
-	endOfDay := startOfDay.Add(24 * time.Hour)
-
-	query := db.Model(&attendance).
-		Where("user_id = ? AND date >= ? AND date < ? AND shift_id = ?", userID, startOfDay, endOfDay, shiftID)
-
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
+	query = preloadAttendance(query, preloads)
 
 	err := query.First(&attendance).Error
 	if err != nil {
@@ -107,11 +119,9 @@ func (r *AttendanceRepository) FindHistory(tx *gorm.DB, userID uint, dateFrom, d
 		query = query.Where("status = ?", status)
 	}
 
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
+	query = preloadAttendance(query, preloads)
 
-	query = query.Order("date DESC, time_in DESC")
+	query = query.Order("date DESC, time_in DESC, id DESC")
 
 	// Count total
 	var total int64
@@ -140,8 +150,8 @@ func (r *AttendanceRepository) FindHistory(tx *gorm.DB, userID uint, dateFrom, d
 	}, nil
 }
 
-// FindHistoryAll finds attendance records for all users with filters and pagination.
-func (r *AttendanceRepository) FindHistoryAll(tx *gorm.DB, dateFrom, dateTo *string, status string, page, pageSize int, preloads ...string) (*PagedResult[models.Attendance], error) {
+// FindHistoryAll finds attendance records with filters and pagination, for all users or one user or department.
+func (r *AttendanceRepository) FindHistoryAll(tx *gorm.DB, userID *uint, department string, dateFrom, dateTo *string, status string, page, pageSize int, preloads ...string) (*PagedResult[models.Attendance], error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -152,6 +162,12 @@ func (r *AttendanceRepository) FindHistoryAll(tx *gorm.DB, dateFrom, dateTo *str
 	db := r.getDB(tx)
 	query := db.Model(&models.Attendance{})
 
+	if userID != nil {
+		query = query.Where("user_id = ?", *userID)
+	}
+	if department != "" {
+		query = query.Where("user_id IN (SELECT user_id FROM user_profiles WHERE department = ?)", department)
+	}
 	if dateFrom != nil {
 		query = query.Where("date >= ?", *dateFrom)
 	}
@@ -162,11 +178,9 @@ func (r *AttendanceRepository) FindHistoryAll(tx *gorm.DB, dateFrom, dateTo *str
 		query = query.Where("status = ?", status)
 	}
 
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
+	query = preloadAttendance(query, preloads)
 
-	query = query.Order("date DESC, time_in DESC")
+	query = query.Order("date DESC, time_in DESC, id DESC")
 
 	// Count total
 	var total int64
@@ -198,7 +212,7 @@ func (r *AttendanceRepository) FindHistoryAll(tx *gorm.DB, dateFrom, dateTo *str
 // FindMonthlyStats calculates monthly attendance statistics for a user.
 func (r *AttendanceRepository) FindMonthlyStats(tx *gorm.DB, userID uint, year, month int) (present, late, absent, totalOvertime int, avgDurationMins float64, err error) {
 	db := r.getDB(tx)
-	startDate := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
+	startDate := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
 	endDate := startDate.AddDate(0, 1, 0)
 
 	type Stats struct {
@@ -233,15 +247,47 @@ func (r *AttendanceRepository) FindByDateAll(tx *gorm.DB, date time.Time, preloa
 	query := db.Model(&models.Attendance{}).
 		Where("date >= ? AND date < ?", startOfDay, endOfDay)
 
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
+	query = preloadAttendance(query, preloads)
 
 	var attendances []models.Attendance
 	if err := query.Find(&attendances).Error; err != nil {
 		return nil, err
 	}
 	return attendances, nil
+}
+
+// lateQuery selects the late attendance records that match the filters.
+func (r *AttendanceRepository) lateQuery(tx *gorm.DB, dateFrom, dateTo *string, userID *uint) *gorm.DB {
+	query := r.getDB(tx).Model(&models.Attendance{}).Where("status = ?", "late")
+
+	if dateFrom != nil {
+		query = query.Where("date >= ?", *dateFrom)
+	}
+	if dateTo != nil {
+		query = query.Where("date <= ?", *dateTo)
+	}
+	if userID != nil {
+		query = query.Where("user_id = ?", *userID)
+	}
+	return query
+}
+
+// LateDay is the number of late records and late minutes on one date.
+type LateDay struct {
+	Date         time.Time
+	LateCount    int
+	TotalMinutes int
+}
+
+// FindLateTrend sums all late records that match the filters per date. Deleted shifts count too.
+func (r *AttendanceRepository) FindLateTrend(tx *gorm.DB, dateFrom, dateTo *string, userID *uint) ([]LateDay, error) {
+	var days []LateDay
+	err := r.lateQuery(tx, dateFrom, dateTo, userID).
+		Joins("LEFT JOIN shifts ON shifts.id = attendances.shift_id").
+		Select(`date, COUNT(*) AS late_count,
+			COALESCE(SUM(GREATEST(0, TIMESTAMPDIFF(MINUTE, TIMESTAMP(date, shifts.start_time), time_in))), 0) AS total_minutes`).
+		Group("date").Order("date").Scan(&days).Error
+	return days, err
 }
 
 // FindLateStats finds late attendance records with filters.
@@ -253,24 +299,11 @@ func (r *AttendanceRepository) FindLateStats(tx *gorm.DB, dateFrom, dateTo *stri
 		pageSize = 20
 	}
 
-	db := r.getDB(tx)
-	query := db.Model(&models.Attendance{}).Where("status = ?", "late")
+	query := r.lateQuery(tx, dateFrom, dateTo, userID)
 
-	if dateFrom != nil {
-		query = query.Where("date >= ?", *dateFrom)
-	}
-	if dateTo != nil {
-		query = query.Where("date <= ?", *dateTo)
-	}
-	if userID != nil {
-		query = query.Where("user_id = ?", *userID)
-	}
+	query = preloadAttendance(query, preloads)
 
-	for _, preload := range preloads {
-		query = query.Preload(preload)
-	}
-
-	query = query.Order("date DESC, time_in DESC")
+	query = query.Order("date DESC, time_in DESC, id DESC")
 
 	// Count total
 	var total int64

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
 	"time"
 
 	"github.com/xuri/excelize/v2"
@@ -28,13 +27,6 @@ func (s *Services) GetTodayStatus(ctx context.Context) (*dtos.AttendanceTodayRes
 	}
 
 	now := time.Now()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	yesterday := today.AddDate(0, 0, -1)
-
-	response := &dtos.AttendanceTodayResponse{
-		Sessions:     []dtos.AttendanceSessionDTO{},
-		TodaysShifts: []dtos.TodaysShiftDTO{},
-	}
 
 	// Check for active session across ALL dates (cross-day scenario)
 	activeSession, err := s.repo.Attendance.FindActiveSessionByUserID(nil, userID, "Shift")
@@ -43,65 +35,64 @@ func (s *Services) GetTodayStatus(ctx context.Context) (*dtos.AttendanceTodayRes
 		return nil, err
 	}
 
-	// Get today's completed sessions
-	todayAttendances, err := s.repo.Attendance.FindByUserAndDate(nil, userID, today, "Shift")
-	if err != nil && err != gorm.ErrRecordNotFound {
-		s.Logger.LogEndWithError("GetTodayStatus", "Failed to fetch today's attendances: %v", err)
+	occurrences, attendances, err := s.loadShiftOccurrences(userID, now)
+	if err != nil {
+		s.Logger.LogEndWithError("GetTodayStatus", "Failed to fetch shifts and attendances: %v", err)
 		return nil, err
 	}
 
-	// Build sessions array from today's attendances
-	for _, att := range todayAttendances {
-		dto := dtos.ToAttendanceDTO(&att)
-		response.Sessions = append(response.Sessions, dtos.AttendanceSessionDTO{
-			AttendanceDTO: dto,
-			ShiftName:     att.Shift.Name,
-		})
+	response := buildTodayStatus(now, activeSession, occurrences, attendances)
+	s.Logger.LogEnd("GetTodayStatus", "User %d has %d sessions, action: %s", userID, len(response.Sessions), response.CurrentAction.Action)
+	return response, nil
+}
+
+// buildTodayStatus turns the loaded shifts and attendances into the status shown at now.
+func buildTodayStatus(now time.Time, activeSession *models.Attendance, occurrences []shiftOccurrence, attendances []models.Attendance) *dtos.AttendanceTodayResponse {
+	today := startOfDay(now)
+	response := &dtos.AttendanceTodayResponse{
+		Sessions:     []dtos.AttendanceSessionDTO{},
+		TodaysShifts: []dtos.TodaysShiftDTO{},
 	}
 
-	// Also include cross-midnight sessions from yesterday (shift end < shift start)
-	yesterdayAttendances, _ := s.repo.Attendance.FindByUserAndDate(nil, userID, yesterday, "Shift")
-	for _, att := range yesterdayAttendances {
-		endT, errE := time.Parse("15:04", att.Shift.EndTime)
-		startT, errS := time.Parse("15:04", att.Shift.StartTime)
-		if errE == nil && errS == nil && endT.Before(startT) {
-			dto := dtos.ToAttendanceDTO(&att)
-			response.Sessions = append(response.Sessions, dtos.AttendanceSessionDTO{
-				AttendanceDTO: dto,
-				ShiftName:     att.Shift.Name,
-			})
+	// Sessions: today's, last night's cross-midnight ones, and an early check-in for tomorrow's 00:00 shift.
+	// The active session is always listed, whatever its date: the page reads it from here.
+	activeListed := activeSession == nil
+	for i := range attendances {
+		att := &attendances[i]
+		isActive := activeSession != nil && att.ID == activeSession.ID
+		_, end, ok := shiftWindow(att.Shift, att.Date)
+		if !isActive && (att.TimeIn == nil || att.Date.Before(today) && (!ok || !end.After(today))) {
+			continue
 		}
+		activeListed = activeListed || isActive
+		response.Sessions = append(response.Sessions, toAttendanceSessionDTO(att))
 	}
-
-	// Get all shifts assigned today
-	allShifts, err := s.repo.UserShiftAssignment.FindAllActiveForUserDate(nil, userID, today, "Shift")
-	if err != nil {
-		s.Logger.LogError("GetTodayStatus", "Failed to fetch today's shifts: %v", err)
+	if !activeListed {
+		response.Sessions = append(response.Sessions, toAttendanceSessionDTO(activeSession))
 	}
 
 	// Build todays_shifts with session linkage
-	for _, assignment := range allShifts {
+	for _, o := range currentOccurrences(occurrences, now) {
+		shift := o.Assignment.Shift
 		shiftDTO := dtos.TodaysShiftDTO{
-			ID:        assignment.ShiftID,
-			Name:      assignment.Shift.Name,
-			StartTime: assignment.Shift.StartTime,
-			EndTime:   assignment.Shift.EndTime,
-			ColorCode: assignment.Shift.ColorCode,
+			ID:        shift.ID,
+			Name:      shift.Name,
+			StartTime: shift.StartTime,
+			EndTime:   shift.EndTime,
+			ColorCode: shift.ColorCode,
 			Status:    "not_started",
 		}
 
-		// Find linked session
-		for _, session := range response.Sessions {
-			if session.ShiftID == assignment.ShiftID {
-				sessionCopy := session
-				shiftDTO.Session = &sessionCopy
-				if session.TimeOut != nil {
-					shiftDTO.Status = "completed"
-				} else {
-					shiftDTO.Status = "active"
-				}
-				break
+		// An absent row has no time_in: it is not a session.
+		if o.Attendance != nil && o.Attendance.TimeIn != nil {
+			session := toAttendanceSessionDTO(o.Attendance)
+			shiftDTO.Session = &session
+			shiftDTO.Status = "completed"
+			if o.isActive() {
+				shiftDTO.Status = "active"
 			}
+		} else if now.After(o.End) {
+			shiftDTO.Status = "missed"
 		}
 
 		response.TodaysShifts = append(response.TodaysShifts, shiftDTO)
@@ -121,9 +112,9 @@ func (s *Services) GetTodayStatus(ctx context.Context) (*dtos.AttendanceTodayRes
 			},
 		}
 
-		// Check if cross-day (active session from previous date)
-		activeSessionDate := time.Date(activeSession.Date.Year(), activeSession.Date.Month(), activeSession.Date.Day(), 0, 0, 0, 0, activeSession.Date.Location())
-		if !activeSessionDate.Equal(today) {
+		// Forgotten check-out: from an earlier date and the shift is over. A night shift that is still running is normal.
+		_, shiftEndTime, ok := shiftWindow(activeSession.Shift, activeSession.Date)
+		if activeSession.Date.Before(today) && (!ok || now.After(shiftEndTime)) {
 			response.CurrentAction.CrossDaySession = &dtos.CrossDaySessionDTO{
 				ID:        activeSession.ID,
 				ShiftName: activeSession.Shift.Name,
@@ -131,31 +122,12 @@ func (s *Services) GetTodayStatus(ctx context.Context) (*dtos.AttendanceTodayRes
 			}
 		}
 
-		s.Logger.LogEnd("GetTodayStatus", "User %d has active session, action: checkout", userID)
-		return response, nil
-	}
-
-	// Check if any today session is still active (shouldn't happen, but be safe)
-	for _, att := range todayAttendances {
-		if att.TimeIn != nil && att.TimeOut == nil {
-			response.CurrentAction = dtos.CurrentActionDTO{
-				Action: "checkout",
-				Shift: &dtos.ShiftDTO{
-					ID:        att.ShiftID,
-					Name:      att.Shift.Name,
-					StartTime: att.Shift.StartTime,
-					EndTime:   att.Shift.EndTime,
-					ColorCode: att.Shift.ColorCode,
-				},
-			}
-			s.Logger.LogEnd("GetTodayStatus", "User %d has active session today, action: checkout", userID)
-			return response, nil
-		}
+		return response
 	}
 
 	// Check if there's an applicable shift for check-in
-	match := s.findApplicableShift(userID, now)
-	if match != nil {
+	match := pickOccurrence(occurrences, now)
+	if match != nil && match.Attendance == nil {
 		response.CurrentAction = dtos.CurrentActionDTO{
 			Action: "checkin",
 			Shift: &dtos.ShiftDTO{
@@ -183,8 +155,7 @@ func (s *Services) GetTodayStatus(ctx context.Context) (*dtos.AttendanceTodayRes
 		}
 	}
 
-	s.Logger.LogEnd("GetTodayStatus", "User %d has %d sessions, action: %s", userID, len(todayAttendances), response.CurrentAction.Action)
-	return response, nil
+	return response
 }
 
 // NearestOffice finds the nearest active office location to the given coordinates.
@@ -269,6 +240,11 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 
 	now := time.Now()
 
+	// MS-06: Auto-detect shift via findApplicableShift (supports cross-midnight shifts)
+	// Load the shifts before checking for an active session: on a double tap the other request must be seen by
+	// that check, otherwise this one would open a second overlapping shift.
+	shiftResult := s.findApplicableShift(userID, now)
+
 	// MS-05: Validate NO active session exists (check ALL dates, not just today)
 	activeSession, err := s.repo.Attendance.FindActiveSessionByUserID(nil, userID, "Shift")
 	if err != nil && err != gorm.ErrRecordNotFound {
@@ -283,8 +259,6 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 		}
 	}
 
-	// MS-06: Auto-detect shift via findApplicableShift (supports cross-midnight shifts)
-	shiftResult := s.findApplicableShift(userID, now)
 	if shiftResult == nil {
 		s.Logger.LogEndWithError("AttendanceCheckIn", "No applicable shift found for current time")
 		return nil, &helpers.CustomError{Message: "Tidak ada shift yang tersedia untuk check-in saat ini"}
@@ -294,14 +268,12 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 
 	s.Logger.LogStep("AttendanceCheckIn", "Applicable shift detected: %s (%s-%s), shiftDate: %s", applicableShift.Shift.Name, applicableShift.Shift.StartTime, applicableShift.Shift.EndTime, shiftDate.Format("2006-01-02"))
 
-	// MS-08: Duplicate check using shiftDate (cross-midnight shifts belong to the day they started)
-	existing, err := s.repo.Attendance.FindByUserDateShift(nil, userID, shiftDate, applicableShift.ShiftID)
-	if err != nil && err != gorm.ErrRecordNotFound {
-		s.Logger.LogEndWithError("AttendanceCheckIn", "Failed to check existing attendance: %v", err)
-		return nil, err
-	}
-	if existing != nil && existing.TimeIn != nil {
-		s.Logger.LogEndWithError("AttendanceCheckIn", "User already checked in for this shift today")
+	// MS-08: Duplicate check per shift date (cross-midnight shifts belong to the day they started)
+	if existing := shiftResult.Attendance; existing != nil {
+		s.Logger.LogEndWithError("AttendanceCheckIn", "Attendance %d already exists for this shift", existing.ID)
+		if existing.TimeIn == nil {
+			return nil, &helpers.CustomError{Message: fmt.Sprintf("Absensi untuk shift %s hari ini sudah tercatat", applicableShift.Shift.Name)}
+		}
 		return nil, &helpers.CustomError{Message: fmt.Sprintf("Anda sudah melakukan check-in untuk shift %s hari ini", applicableShift.Shift.Name)}
 	}
 
@@ -319,22 +291,9 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 		return nil, &helpers.CustomError{Message: "Anda berada di luar area kantor"}
 	}
 
-	// MS-07: Determine status based on window logic
-	// shiftStartTime uses shiftDate so cross-midnight shifts (e.g., 22:00 on Day1) are handled correctly.
-	shiftStart, _ := time.Parse("15:04", applicableShift.Shift.StartTime)
-	shiftStartTime := time.Date(shiftDate.Year(), shiftDate.Month(), shiftDate.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, now.Location())
-	shiftEndTime := shiftResult.WindowEnd
-
-	buffer := time.Duration(applicableShift.Shift.FlexiMinutes) * time.Minute
-	flexiStart := shiftStartTime.Add(-buffer)
-
-	if now.Before(flexiStart) || now.After(shiftEndTime) {
-		s.Logger.LogEndWithError("AttendanceCheckIn", "Check-in outside shift window: %s not in %s-%s", now.Format("15:04"), flexiStart.Format("15:04"), shiftEndTime.Format("15:04"))
-		return nil, &helpers.CustomError{Message: "Waktu check-in di luar jendela shift yang diperbolehkan"}
-	}
-
+	// MS-07: findApplicableShift already checked the window; flexi does not excuse lateness
 	status := "present"
-	if now.After(shiftStartTime) {
+	if isLate(now, shiftResult.Start) {
 		status = "late"
 	}
 
@@ -342,7 +301,7 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 	fotoPath, err := helpers.MoveFile(req.Image, "storage/public/tmp", "storage/public/attendance-evidence")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckIn", "Failed to move photo evidence: %v", err)
-		return nil, &helpers.CustomError{Message: "Gagal menyimpan foto bukti"}
+		return nil, &helpers.CustomError{Message: "Foto bukti gagal disimpan atau sudah dipakai. Muat ulang halaman untuk melihat status absensi"}
 	}
 
 	// Create attendance record (Date = shiftDate, not today, for cross-midnight shifts)
@@ -423,6 +382,11 @@ func (s *Services) AttendanceQRCheckIn(ctx context.Context, req dtos.AttendanceQ
 
 	now := time.Now()
 
+	// Auto-detect shift (supports cross-midnight shifts)
+	// Load the shifts before checking for an active session: on a double tap the other request must be seen by
+	// that check, otherwise this one would open a second overlapping shift.
+	shiftResult := s.findApplicableShift(userID, now)
+
 	// Validate NO active session exists (check ALL dates)
 	activeSession, err := s.repo.Attendance.FindActiveSessionByUserID(nil, userID, "Shift")
 	if err != nil && err != gorm.ErrRecordNotFound {
@@ -437,8 +401,6 @@ func (s *Services) AttendanceQRCheckIn(ctx context.Context, req dtos.AttendanceQ
 		}
 	}
 
-	// Auto-detect shift (supports cross-midnight shifts)
-	shiftResult := s.findApplicableShift(userID, now)
 	if shiftResult == nil {
 		s.Logger.LogEndWithError("AttendanceQRCheckIn", "No applicable shift found")
 		return nil, &helpers.CustomError{Message: "Tidak ada shift yang tersedia untuk check-in saat ini"}
@@ -448,32 +410,18 @@ func (s *Services) AttendanceQRCheckIn(ctx context.Context, req dtos.AttendanceQ
 
 	s.Logger.LogStep("AttendanceQRCheckIn", "Applicable shift: %s, shiftDate: %s", applicableShift.Shift.Name, shiftDate.Format("2006-01-02"))
 
-	// Duplicate check using shiftDate
-	existing, err := s.repo.Attendance.FindByUserDateShift(nil, userID, shiftDate, applicableShift.ShiftID)
-	if err != nil && err != gorm.ErrRecordNotFound {
-		s.Logger.LogEndWithError("AttendanceQRCheckIn", "Failed to check existing attendance: %v", err)
-		return nil, err
-	}
-	if existing != nil && existing.TimeIn != nil {
-		s.Logger.LogEndWithError("AttendanceQRCheckIn", "User already checked in for this shift")
+	// MS-08: Duplicate check per shift date (cross-midnight shifts belong to the day they started)
+	if existing := shiftResult.Attendance; existing != nil {
+		s.Logger.LogEndWithError("AttendanceQRCheckIn", "Attendance %d already exists for this shift", existing.ID)
+		if existing.TimeIn == nil {
+			return nil, &helpers.CustomError{Message: fmt.Sprintf("Absensi untuk shift %s hari ini sudah tercatat", applicableShift.Shift.Name)}
+		}
 		return nil, &helpers.CustomError{Message: fmt.Sprintf("Anda sudah melakukan check-in untuk shift %s hari ini", applicableShift.Shift.Name)}
 	}
 
-	// Window validation
-	shiftStart, _ := time.Parse("15:04", applicableShift.Shift.StartTime)
-	shiftStartTime := time.Date(shiftDate.Year(), shiftDate.Month(), shiftDate.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, now.Location())
-	shiftEndTime := shiftResult.WindowEnd
-
-	buffer := time.Duration(applicableShift.Shift.FlexiMinutes) * time.Minute
-	flexiStart := shiftStartTime.Add(-buffer)
-
-	if now.Before(flexiStart) || now.After(shiftEndTime) {
-		s.Logger.LogEndWithError("AttendanceQRCheckIn", "Check-in outside window")
-		return nil, &helpers.CustomError{Message: "Waktu check-in di luar jendela shift yang diperbolehkan"}
-	}
-
+	// MS-07: findApplicableShift already checked the window; flexi does not excuse lateness
 	status := "present"
-	if now.After(shiftStartTime) {
+	if isLate(now, shiftResult.Start) {
 		status = "late"
 	}
 
@@ -551,7 +499,7 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			s.Logger.LogEndWithError("AttendanceQRCheckOut", "No active session found")
-			return nil, &helpers.CustomError{Message: "Belum melakukan check-in"}
+			return nil, &helpers.CustomError{Message: "Tidak ada sesi yang berjalan: Anda belum check-in atau sudah check-out"}
 		}
 		s.Logger.LogEndWithError("AttendanceQRCheckOut", "Failed to fetch active session: %v", err)
 		return nil, err
@@ -559,14 +507,12 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 
 	s.Logger.LogStep("AttendanceQRCheckOut", "Active session found: ID=%d, Shift=%s", activeSession.ID, activeSession.Shift.Name)
 
-	// Window validation
-	shiftEnd, _ := time.Parse("15:04", activeSession.Shift.EndTime)
-	shiftStart, _ := time.Parse("15:04", activeSession.Shift.StartTime)
-	shiftEndDay := activeSession.Date
-	if shiftEnd.Hour()*60+shiftEnd.Minute() < shiftStart.Hour()*60+shiftStart.Minute() {
-		shiftEndDay = activeSession.Date.AddDate(0, 0, 1)
+	// MS-10: Validate window
+	shiftStartTime, shiftEndTime, ok := shiftWindow(activeSession.Shift, activeSession.Date)
+	if !ok {
+		s.Logger.LogEndWithError("AttendanceQRCheckOut", "Shift %d has invalid hours", activeSession.ShiftID)
+		return nil, errInvalidShiftHours
 	}
-	shiftEndTime := time.Date(shiftEndDay.Year(), shiftEndDay.Month(), shiftEndDay.Day(), shiftEnd.Hour(), shiftEnd.Minute(), 0, 0, now.Location())
 
 	buffer := time.Duration(activeSession.Shift.FlexiMinutes) * time.Minute
 	earliestCheckout := shiftEndTime.Add(-buffer)
@@ -576,47 +522,26 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 		return nil, &helpers.CustomError{Message: fmt.Sprintf("Belum waktunya check-out. Check-out dapat dilakukan setelah %s", earliestCheckout.Format("15:04"))}
 	}
 
-	// Overtime dihitung langsung dari shiftEnd (buffer hanya untuk checkin)
-	overtimeMinutes := 0
-	if now.After(shiftEndTime) {
-		overtimeMinutes = int(now.Sub(shiftEndTime).Minutes())
-		s.Logger.LogStep("AttendanceQRCheckOut", "Overtime detected: %d minutes", overtimeMinutes)
-	}
-
-	// status_out: checkout sebelum shift end (dalam window flexi) = early_leave
-	statusOut := "on_time"
-	if now.Before(shiftEndTime) {
-		statusOut = "early_leave"
-	}
-
-	// Duration dihitung dari max(checkIn, shiftStart) — early check-in tidak dihitung
-	shiftStartTime := time.Date(activeSession.Date.Year(), activeSession.Date.Month(), activeSession.Date.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, now.Location())
-	durationStart := *activeSession.TimeIn
-	if durationStart.Before(shiftStartTime) {
-		durationStart = shiftStartTime
-	}
-	duration := calculateDuration(durationStart, now)
-	durationMinutes := int(now.Sub(durationStart).Minutes())
+	// MS-11: overtime, status_out and duration
+	work := calculateWork(shiftStartTime, shiftEndTime, *activeSession.TimeIn, now)
 
 	// Update attendance record
 	var result *models.Attendance
 	res, err := s.repo.TxManager.WithinTransactionWithResult(func(tx *gorm.DB) (interface{}, error) {
 		var err error
-		result, err = s.repo.Attendance.UpdateMap(tx, &models.Attendance{ID: activeSession.ID}, map[string]interface{}{
+		result, err = s.repo.Attendance.CloseSession(tx, activeSession.ID, map[string]interface{}{
 			"time_out":         &now,
-			"status_out":       statusOut,
-			"duration":         duration,
-			"duration_minutes": durationMinutes,
-			"overtime_minutes": overtimeMinutes,
+			"status_out":       work.StatusOut,
+			"duration":         work.Duration,
+			"duration_minutes": work.DurationMinutes,
+			"overtime_minutes": work.OvertimeMinutes,
 		})
 		if err != nil {
 			return nil, err
 		}
 
-		msg := fmt.Sprintf("Check-out via QR Code berhasil. Durasi kerja: %s", duration)
-		if overtimeMinutes > 0 {
-			msg += fmt.Sprintf(" (Lembur: %d menit)", overtimeMinutes)
-		}
+		msg := fmt.Sprintf("Check-out via QR Code berhasil. Durasi kerja: %s", work.Duration)
+		msg += checkOutNote(work, shiftEndTime, now)
 
 		_ = s.NotificationCreate(ctx, &NotificationCreateParams{
 			Type:    "info",
@@ -625,8 +550,8 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 			Data: map[string]interface{}{
 				"id":               result.ID,
 				"user_id":          userID,
-				"duration":         duration,
-				"overtime_minutes": overtimeMinutes,
+				"duration":         work.Duration,
+				"overtime_minutes": work.OvertimeMinutes,
 			},
 		})
 
@@ -634,12 +559,15 @@ func (s *Services) AttendanceQRCheckOut(ctx context.Context, req dtos.Attendance
 	})
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceQRCheckOut", "Failed to update attendance: %v", err)
+		if errors.Is(err, repositories.ErrSessionClosed) {
+			return nil, &helpers.CustomError{Message: "Anda sudah melakukan check-out"}
+		}
 		return nil, err
 	}
 
 	result = res.(*models.Attendance)
 	dto := dtos.ToAttendanceDTO(result)
-	s.Logger.LogEnd("AttendanceQRCheckOut", "QR check-out successful: user %d, duration %s, overtime %dm", userID, duration, overtimeMinutes)
+	s.Logger.LogEnd("AttendanceQRCheckOut", "QR check-out successful: user %d, duration %s, overtime %dm", userID, work.Duration, work.OvertimeMinutes)
 	return &dto, nil
 }
 
@@ -684,7 +612,7 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			s.Logger.LogEndWithError("AttendanceCheckOut", "No active session found")
-			return nil, &helpers.CustomError{Message: "Belum melakukan check-in"}
+			return nil, &helpers.CustomError{Message: "Tidak ada sesi yang berjalan: Anda belum check-in atau sudah check-out"}
 		}
 		s.Logger.LogEndWithError("AttendanceCheckOut", "Failed to fetch active session: %v", err)
 		return nil, err
@@ -692,15 +620,12 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 
 	s.Logger.LogStep("AttendanceCheckOut", "Active session found: ID=%d, Shift=%s, Date=%v", activeSession.ID, activeSession.Shift.Name, activeSession.Date)
 
-	// MS-10 & MS-11: Validate window and calculate overtime
-	shiftEnd, _ := time.Parse("15:04", activeSession.Shift.EndTime)
-	shiftStart, _ := time.Parse("15:04", activeSession.Shift.StartTime)
-	shiftEndDay := activeSession.Date
-	if shiftEnd.Hour()*60+shiftEnd.Minute() < shiftStart.Hour()*60+shiftStart.Minute() {
-		// Cross-midnight shift: end time is on the day after Date
-		shiftEndDay = activeSession.Date.AddDate(0, 0, 1)
+	// MS-10: Validate window
+	shiftStartTime, shiftEndTime, ok := shiftWindow(activeSession.Shift, activeSession.Date)
+	if !ok {
+		s.Logger.LogEndWithError("AttendanceCheckOut", "Shift %d has invalid hours", activeSession.ShiftID)
+		return nil, errInvalidShiftHours
 	}
-	shiftEndTime := time.Date(shiftEndDay.Year(), shiftEndDay.Month(), shiftEndDay.Day(), shiftEnd.Hour(), shiftEnd.Minute(), 0, 0, now.Location())
 
 	buffer := time.Duration(activeSession.Shift.FlexiMinutes) * time.Minute
 	earliestCheckout := shiftEndTime.Add(-buffer)
@@ -710,18 +635,8 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 		return nil, &helpers.CustomError{Message: fmt.Sprintf("Belum waktunya check-out. Check-out dapat dilakukan setelah %s", earliestCheckout.Format("15:04"))}
 	}
 
-	// Overtime dihitung langsung dari shiftEnd (buffer hanya untuk checkin)
-	overtimeMinutes := 0
-	if now.After(shiftEndTime) {
-		overtimeMinutes = int(now.Sub(shiftEndTime).Minutes())
-		s.Logger.LogStep("AttendanceCheckOut", "Overtime detected: %d minutes (checkout %s > shiftEnd %s)", overtimeMinutes, now.Format("15:04"), shiftEndTime.Format("15:04"))
-	}
-
-	// status_out: checkout sebelum shift end (dalam window flexi) = early_leave
-	statusOut := "on_time"
-	if now.Before(shiftEndTime) {
-		statusOut = "early_leave"
-	}
+	// MS-11: overtime, status_out and duration
+	work := calculateWork(shiftStartTime, shiftEndTime, *activeSession.TimeIn, now)
 
 	// Find nearest active office location
 	nearestOffice, minDistance, err := s.findNearestOffice(req.Lat, req.Lng)
@@ -741,40 +656,29 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 	fotoPath, err := helpers.MoveFile(req.Image, "storage/public/tmp", "storage/public/attendance-evidence")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckOut", "Failed to move photo evidence: %v", err)
-		return nil, &helpers.CustomError{Message: "Gagal menyimpan foto bukti"}
+		return nil, &helpers.CustomError{Message: "Foto bukti gagal disimpan atau sudah dipakai. Muat ulang halaman untuk melihat status absensi"}
 	}
-
-	// Duration dihitung dari max(checkIn, shiftStart) — early check-in tidak dihitung
-	shiftStartTime := time.Date(activeSession.Date.Year(), activeSession.Date.Month(), activeSession.Date.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, now.Location())
-	durationStart := *activeSession.TimeIn
-	if durationStart.Before(shiftStartTime) {
-		durationStart = shiftStartTime
-	}
-	duration := calculateDuration(durationStart, now)
-	durationMinutes := int(now.Sub(durationStart).Minutes())
 
 	// Update attendance record
 	var result *models.Attendance
 	res, err := s.repo.TxManager.WithinTransactionWithResult(func(tx *gorm.DB) (interface{}, error) {
 		var err error
-		result, err = s.repo.Attendance.UpdateMap(tx, &models.Attendance{ID: activeSession.ID}, map[string]interface{}{
+		result, err = s.repo.Attendance.CloseSession(tx, activeSession.ID, map[string]interface{}{
 			"time_out":         &now,
-			"status_out":       statusOut,
+			"status_out":       work.StatusOut,
 			"lat_out":          &req.Lat,
 			"lng_out":          &req.Lng,
 			"image_out":        fotoPath,
-			"duration":         duration,
-			"duration_minutes": durationMinutes,
-			"overtime_minutes": overtimeMinutes,
+			"duration":         work.Duration,
+			"duration_minutes": work.DurationMinutes,
+			"overtime_minutes": work.OvertimeMinutes,
 		})
 		if err != nil {
 			return nil, err
 		}
 
-		msg := fmt.Sprintf("Check-out berhasil di %s. Durasi kerja: %s", nearestOffice.Name, duration)
-		if overtimeMinutes > 0 {
-			msg += fmt.Sprintf(" (Lembur: %d menit)", overtimeMinutes)
-		}
+		msg := fmt.Sprintf("Check-out berhasil di %s. Durasi kerja: %s", nearestOffice.Name, work.Duration)
+		msg += checkOutNote(work, shiftEndTime, now)
 
 		_ = s.NotificationCreate(ctx, &NotificationCreateParams{
 			Type:    "info",
@@ -783,10 +687,10 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 			Data: map[string]interface{}{
 				"id":               result.ID,
 				"user_id":          userID,
-				"duration":         duration,
+				"duration":         work.Duration,
 				"distance_meters":  minDistance,
 				"office":           nearestOffice.Name,
-				"overtime_minutes": overtimeMinutes,
+				"overtime_minutes": work.OvertimeMinutes,
 			},
 		})
 
@@ -794,6 +698,10 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 	})
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCheckOut", "Failed to update attendance: %v", err)
+		// Another check-out was saved first. Keep the photo: on a double tap both requests use the same file.
+		if errors.Is(err, repositories.ErrSessionClosed) {
+			return nil, &helpers.CustomError{Message: "Anda sudah melakukan check-out"}
+		}
 		if _, rollbackErr := helpers.MoveFile(req.Image, "storage/public/attendance-evidence", "storage/public/tmp"); rollbackErr != nil {
 			s.Logger.LogEndWithError("AttendanceCheckOut", "Failed to rollback photo move: %v", rollbackErr)
 		}
@@ -802,97 +710,228 @@ func (s *Services) AttendanceCheckOut(ctx context.Context, req dtos.AttendanceCh
 
 	result = res.(*models.Attendance)
 	dto := dtos.ToAttendanceDTO(result)
-	s.Logger.LogEnd("AttendanceCheckOut", "Check-out successful: user %d, duration %s, overtime %dm", userID, duration, overtimeMinutes)
+	s.Logger.LogEnd("AttendanceCheckOut", "Check-out successful: user %d, duration %s, overtime %dm", userID, work.Duration, work.OvertimeMinutes)
 	return &dto, nil
 }
 
-// shiftMatch holds the result of findApplicableShift.
-type shiftMatch struct {
+// shiftOccurrence is one assigned shift on one date.
+type shiftOccurrence struct {
 	Assignment *models.UserShiftAssignment
-	ShiftDate  time.Time // calendar date the shift belongs to (may be yesterday for cross-midnight)
-	WindowEnd  time.Time
+	ShiftDate  time.Time // the date the shift starts on; yesterday or tomorrow around midnight
+	Start      time.Time
+	End        time.Time
+	Attendance *models.Attendance // nil = nothing recorded yet
 }
 
-// findApplicableShift finds the shift whose window matches the current time.
-// Returns the shift assignment whose [start-buffer, end] window contains `now`.
-// If multiple shifts overlap, returns the one with the earliest end time.
-// Supports cross-midnight shifts (e.g., 22:00–06:00).
-func (s *Services) findApplicableShift(userID uint, now time.Time) *shiftMatch {
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	yesterday := today.AddDate(0, 0, -1)
+// isOpen reports whether a check-in at now falls in [start - flexi, end].
+func (o *shiftOccurrence) isOpen(now time.Time) bool {
+	flexi := time.Duration(o.Assignment.Shift.FlexiMinutes) * time.Minute
+	return !now.Before(o.Start.Add(-flexi)) && !now.After(o.End)
+}
 
-	// Fetch assignments for today and yesterday — yesterday is needed for
-	// cross-midnight shifts where check-in happens after midnight.
-	assignments, err := s.repo.UserShiftAssignment.FindAllActiveForUserDate(nil, userID, today, "Shift")
-	if err != nil {
-		return nil
-	}
-	if yAssignments, err := s.repo.UserShiftAssignment.FindAllActiveForUserDate(nil, userID, yesterday, "Shift"); err == nil {
-		assignments = append(assignments, yAssignments...)
+// isActive reports whether the user checked in and has not checked out yet.
+func (o *shiftOccurrence) isActive() bool {
+	return o.Attendance != nil && o.Attendance.TimeIn != nil && o.Attendance.TimeOut == nil
+}
+
+var errInvalidShiftHours = &helpers.CustomError{Message: "Jam shift tidak valid. Hubungi HR"}
+
+func startOfDay(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.Local)
+}
+
+// shiftWindow returns the start and end of a shift on the given date, in server time.
+// A shift whose end is before its start ends on the next day. ok is false if the hours cannot be read.
+func shiftWindow(shift models.Shift, date time.Time) (start, end time.Time, ok bool) {
+	startClock, errStart := time.Parse("15:04", shift.StartTime)
+	endClock, errEnd := time.Parse("15:04", shift.EndTime)
+	if errStart != nil || errEnd != nil {
+		return start, end, false
 	}
 
-	// Deduplicate by ID (ongoing assignments appear in both today and yesterday queries)
-	seen := make(map[uint]bool)
-	var deduped []models.UserShiftAssignment
-	for _, a := range assignments {
-		if !seen[a.ID] {
-			seen[a.ID] = true
-			deduped = append(deduped, a)
+	endDay := date.Day()
+	if endClock.Before(startClock) {
+		endDay++
+	}
+	start = time.Date(date.Year(), date.Month(), date.Day(), startClock.Hour(), startClock.Minute(), 0, 0, time.Local)
+	end = time.Date(date.Year(), date.Month(), endDay, endClock.Hour(), endClock.Minute(), 0, 0, time.Local)
+	return start, end, true
+}
+
+// isLate counts whole minutes, as the pages show them: for a shift at 08:00, 08:00:59 is on time and 08:01 is late.
+func isLate(timeIn, shiftStart time.Time) bool {
+	return !timeIn.Before(shiftStart.Add(time.Minute))
+}
+
+// maxAfterShift is how long after the shift end a check-out can still be real. Later means it was forgotten.
+const maxAfterShift = 24 * time.Hour
+
+// workResult holds the values saved when a session is closed or corrected.
+type workResult struct {
+	StatusOut       string
+	Duration        string
+	DurationMinutes int
+	OvertimeMinutes int
+}
+
+// calculateWork counts work from the shift start (coming early is not counted) and overtime from the shift end.
+// A forgotten check-out counts up to the shift end, without overtime.
+func calculateWork(shiftStart, shiftEnd, timeIn, timeOut time.Time) workResult {
+	work := workResult{StatusOut: "on_time"}
+	if timeOut.Before(shiftEnd) {
+		work.StatusOut = "early_leave"
+	}
+
+	if timeOut.After(shiftEnd.Add(maxAfterShift)) {
+		timeOut = shiftEnd
+	}
+
+	workStart := timeIn
+	if workStart.Before(shiftStart) {
+		workStart = shiftStart
+	}
+	overtimeStart := workStart
+	if overtimeStart.Before(shiftEnd) {
+		overtimeStart = shiftEnd
+	}
+
+	work.DurationMinutes = max(0, int(timeOut.Sub(workStart).Minutes()))
+	work.OvertimeMinutes = max(0, int(timeOut.Sub(overtimeStart).Minutes()))
+	work.Duration = fmt.Sprintf("%dh %dm", work.DurationMinutes/60, work.DurationMinutes%60)
+	return work
+}
+
+// checkOutNote is the last part of the check-out notification.
+func checkOutNote(work workResult, shiftEnd, now time.Time) string {
+	if now.After(shiftEnd.Add(maxAfterShift)) {
+		return ". Check-out lebih dari sehari setelah shift selesai, jadi dihitung sampai jam selesai shift. Hubungi HR kalau perlu dikoreksi"
+	}
+	if work.OvertimeMinutes > 0 {
+		return fmt.Sprintf(" (Lembur: %d menit)", work.OvertimeMinutes)
+	}
+	return ""
+}
+
+// buildShiftOccurrences lists the shifts dated yesterday, today and tomorrow, one per shift and date.
+// Yesterday is needed for a night shift that is still running, tomorrow for coming early to a 00:00 shift.
+func buildShiftOccurrences(assignments []models.UserShiftAssignment, attendances []models.Attendance, now time.Time) []shiftOccurrence {
+	today := startOfDay(now)
+
+	type key struct {
+		shiftID uint
+		date    string
+	}
+	recorded := make(map[key]*models.Attendance)
+	for i := range attendances {
+		att := &attendances[i]
+		recorded[key{att.ShiftID, att.Date.Format("2006-01-02")}] = att
+	}
+
+	seen := make(map[key]bool)
+	var occurrences []shiftOccurrence
+	for i := range assignments {
+		assignment := &assignments[i]
+		for offset := -1; offset <= 1; offset++ {
+			date := today.AddDate(0, 0, offset)
+			if date.Before(assignment.StartDate) || (assignment.EndDate != nil && date.After(*assignment.EndDate)) {
+				continue
+			}
+			start, end, ok := shiftWindow(assignment.Shift, date)
+			k := key{assignment.ShiftID, date.Format("2006-01-02")}
+			if !ok || seen[k] {
+				continue
+			}
+			seen[k] = true
+			occurrences = append(occurrences, shiftOccurrence{assignment, date, start, end, recorded[k]})
 		}
 	}
-	if len(deduped) == 0 {
-		return nil
-	}
+	return occurrences
+}
 
-	var best *shiftMatch
-
-	for i := range deduped {
-		assignment := &deduped[i]
-		shiftStart, parseErr := time.Parse("15:04", assignment.Shift.StartTime)
-		shiftEnd, parseEndErr := time.Parse("15:04", assignment.Shift.EndTime)
-		if parseErr != nil || parseEndErr != nil {
+// pickOccurrence returns the shift a check-in at now belongs to: of the open ones the earliest end,
+// but one that is already recorded only if nothing else is open. Returns nil if none is open.
+func pickOccurrence(occurrences []shiftOccurrence, now time.Time) *shiftOccurrence {
+	var best *shiftOccurrence
+	for i := range occurrences {
+		o := &occurrences[i]
+		if !o.isOpen(now) {
 			continue
 		}
-
-		buffer := time.Duration(assignment.Shift.FlexiMinutes) * time.Minute
-		var windowStart, windowEnd, shiftDate time.Time
-
-		if shiftEnd.Before(shiftStart) {
-			// Cross-midnight shift (e.g., 22:00–06:00)
-			nowMins := now.Hour()*60 + now.Minute()
-			endMins := shiftEnd.Hour()*60 + shiftEnd.Minute()
-
-			if nowMins < endMins {
-				// After-midnight portion — shift belongs to yesterday
-				shiftDate = yesterday
-				windowStart = time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, now.Location()).Add(-buffer)
-				windowEnd = time.Date(now.Year(), now.Month(), now.Day(), shiftEnd.Hour(), shiftEnd.Minute(), 0, 0, now.Location())
-			} else {
-				// Before-midnight portion — shift starts today, ends tomorrow
-				tomorrow := today.AddDate(0, 0, 1)
-				shiftDate = today
-				windowStart = time.Date(now.Year(), now.Month(), now.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, now.Location()).Add(-buffer)
-				windowEnd = time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), shiftEnd.Hour(), shiftEnd.Minute(), 0, 0, now.Location())
-			}
-		} else {
-			// Normal shift
-			shiftDate = today
-			windowStart = time.Date(now.Year(), now.Month(), now.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, now.Location()).Add(-buffer)
-			windowEnd = time.Date(now.Year(), now.Month(), now.Day(), shiftEnd.Hour(), shiftEnd.Minute(), 0, 0, now.Location())
-		}
-
-		if now.After(windowStart) && !now.After(windowEnd) {
-			if best == nil || windowEnd.Before(best.WindowEnd) {
-				best = &shiftMatch{
-					Assignment: assignment,
-					ShiftDate:  shiftDate,
-					WindowEnd:  windowEnd,
-				}
-			}
+		if best == nil || (o.Attendance == nil && best.Attendance != nil) ||
+			((o.Attendance == nil) == (best.Attendance == nil) && o.End.Before(best.End)) {
+			best = o
 		}
 	}
-
 	return best
+}
+
+// currentOccurrences picks one occurrence per shift to show now: the active one, else the one whose
+// window is open (last night's until it ends), else today's.
+func currentOccurrences(occurrences []shiftOccurrence, now time.Time) []shiftOccurrence {
+	today := startOfDay(now)
+
+	var shiftIDs []uint
+	byShift := make(map[uint][]shiftOccurrence)
+	for _, o := range occurrences {
+		id := o.Assignment.ShiftID
+		if _, exists := byShift[id]; !exists {
+			shiftIDs = append(shiftIDs, id)
+		}
+		byShift[id] = append(byShift[id], o)
+	}
+
+	var current []shiftOccurrence
+	for _, id := range shiftIDs {
+		chosen := pickOccurrence(byShift[id], now)
+		for i := range byShift[id] {
+			o := &byShift[id][i]
+			// A day shift from yesterday with a forgotten check-out must not hide today's shift.
+			if o.isActive() && !o.End.Before(today) {
+				chosen = o
+				break
+			}
+			if chosen == nil && o.ShiftDate.Equal(today) {
+				chosen = o
+			}
+		}
+		if chosen != nil {
+			current = append(current, *chosen)
+		}
+	}
+	return current
+}
+
+// loadShiftOccurrences returns the user's shifts and attendances dated yesterday, today and tomorrow.
+func (s *Services) loadShiftOccurrences(userID uint, now time.Time) ([]shiftOccurrence, []models.Attendance, error) {
+	yesterday, tomorrow := startOfDay(now).AddDate(0, 0, -1), startOfDay(now).AddDate(0, 0, 1)
+
+	assignments, err := s.repo.UserShiftAssignment.FindAllActiveForUserDateRange(nil, userID, yesterday, tomorrow, "Shift")
+	if err != nil {
+		return nil, nil, err
+	}
+	attendances, err := s.repo.Attendance.FindByUserDateRange(nil, userID, yesterday, tomorrow, "Shift")
+	if err != nil {
+		return nil, nil, err
+	}
+	return buildShiftOccurrences(assignments, attendances, now), attendances, nil
+}
+
+// findApplicableShift finds the shift a check-in at now belongs to, see pickOccurrence.
+// The result can already have an Attendance: the caller must refuse a second check-in.
+func (s *Services) findApplicableShift(userID uint, now time.Time) *shiftOccurrence {
+	occurrences, _, err := s.loadShiftOccurrences(userID, now)
+	if err != nil {
+		s.Logger.LogError("findApplicableShift", "Failed to fetch shifts and attendances: %v", err)
+		return nil
+	}
+	return pickOccurrence(occurrences, now)
+}
+
+func toAttendanceSessionDTO(att *models.Attendance) dtos.AttendanceSessionDTO {
+	return dtos.AttendanceSessionDTO{
+		AttendanceDTO: dtos.ToAttendanceDTO(att),
+		ShiftName:     att.Shift.Name,
+	}
 }
 
 // findNearestOffice finds the nearest active office to the given coordinates.
@@ -938,14 +977,6 @@ func validDateFilter(s *string) *string {
 		return nil
 	}
 	return s
-}
-
-// calculateDuration calculates the duration between two times and returns a human-readable string.
-func calculateDuration(start, end time.Time) string {
-	diff := end.Sub(start)
-	hours := int(diff.Hours())
-	minutes := int(diff.Minutes()) % 60
-	return fmt.Sprintf("%dh %dm", hours, minutes)
 }
 
 // haversineDistance calculates the distance between two points on Earth using the Haversine formula.
@@ -1031,6 +1062,11 @@ func (s *Services) AttendanceHistory(ctx context.Context, req dtos.AttendanceHis
 func (s *Services) AttendanceHistoryAll(ctx context.Context, req dtos.AttendanceHistoryRequest) (*repositories.PagedResult[dtos.AttendanceHistoryDTO], error) {
 	s.Logger.LogStart("AttendanceHistoryAll", "Fetching all attendance history")
 
+	if !s.Access.HasPermission(ctx, "attendance.view-all") {
+		s.Logger.LogEndWithError("AttendanceHistoryAll", "Caller may not view all attendances")
+		return nil, helpers.ErrForbidden
+	}
+
 	dateFrom := validDateFilter(req.DateFrom)
 	dateTo := validDateFilter(req.DateTo)
 
@@ -1043,7 +1079,7 @@ func (s *Services) AttendanceHistoryAll(ctx context.Context, req dtos.Attendance
 		pageSize = 20
 	}
 
-	result, err := s.repo.Attendance.FindHistoryAll(nil, dateFrom, dateTo, req.Status, page, pageSize, "User", "Shift", "Office")
+	result, err := s.repo.Attendance.FindHistoryAll(nil, nil, "", dateFrom, dateTo, req.Status, page, pageSize, "User", "Shift", "Office")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceHistoryAll", "Failed to fetch history: %v", err)
 		return nil, err
@@ -1124,7 +1160,7 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 	}
 
 	// Fetch existing record with shift
-	existing, err := s.repo.Attendance.FindByID(nil, id, "Shift")
+	existing, err := s.repo.Attendance.FindByIDWithShift(nil, id)
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceCorrect", "Attendance record not found: %v", err)
 		return nil, helpers.ErrNotFound
@@ -1134,38 +1170,35 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 		return nil, &helpers.CustomError{Message: "time_in dan time_out wajib diisi"}
 	}
 
-	// Recalculate status based on new time_in vs shift start
-	// Gunakan existing.Date sebagai base (benar untuk cross-midnight check-in setelah tengah malam)
-	shiftStart, _ := time.Parse("15:04", existing.Shift.StartTime)
-	shiftStartTime := time.Date(existing.Date.Year(), existing.Date.Month(), existing.Date.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, req.TimeIn.Location())
+	// The browser may send another UTC offset; shift hours are in server time.
+	timeIn, timeOut := req.TimeIn.Local(), req.TimeOut.Local()
+	if !timeOut.After(timeIn) {
+		return nil, &helpers.FieldError{Field: "time_out", Message: "Jam check-out harus setelah jam check-in"}
+	}
+
+	// Same calculation as check-in and check-out, based on the date of the record
+	shiftStartTime, shiftEndTime, ok := shiftWindow(existing.Shift, existing.Date)
+	if !ok {
+		s.Logger.LogEndWithError("AttendanceCorrect", "Shift %d has invalid hours", existing.ShiftID)
+		return nil, errInvalidShiftHours
+	}
+
+	// A mistyped date would save hundreds of hours of work
+	if timeIn.Before(shiftStartTime.Add(-maxAfterShift)) || timeIn.After(shiftEndTime.Add(maxAfterShift)) {
+		return nil, &helpers.FieldError{Field: "time_in", Message: "Jam check-in terlalu jauh dari jadwal shift tanggal " + existing.Date.Format("02/01/2006")}
+	}
+	if timeOut.After(shiftEndTime.Add(maxAfterShift)) {
+		return nil, &helpers.FieldError{Field: "time_out", Message: "Jam check-out terlalu jauh dari jadwal shift tanggal " + existing.Date.Format("02/01/2006")}
+	}
+	if timeOut.After(time.Now()) {
+		return nil, &helpers.FieldError{Field: "time_out", Message: "Jam check-out belum lewat"}
+	}
 
 	status := "present"
-	if req.TimeIn.After(shiftStartTime) {
+	if isLate(timeIn, shiftStartTime) {
 		status = "late"
 	}
-
-	// Duration dari max(timeIn, shiftStart) — early check-in tidak dihitung
-	// Gunakan existing.Date sebagai base shiftStart (benar untuk shift cross-midnight)
-	shiftStartForDuration := time.Date(existing.Date.Year(), existing.Date.Month(), existing.Date.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, req.TimeIn.Location())
-	durationStart := *req.TimeIn
-	if durationStart.Before(shiftStartForDuration) {
-		durationStart = shiftStartForDuration
-	}
-	duration := calculateDuration(durationStart, *req.TimeOut)
-	durationMinutes := int(req.TimeOut.Sub(durationStart).Minutes())
-
-	// Overtime dihitung langsung dari shiftEnd (buffer hanya untuk checkin)
-	overtimeMinutes := 0
-	shiftEnd, _ := time.Parse("15:04", existing.Shift.EndTime)
-	shiftEndTime := time.Date(req.TimeOut.Year(), req.TimeOut.Month(), req.TimeOut.Day(), shiftEnd.Hour(), shiftEnd.Minute(), 0, 0, req.TimeOut.Location())
-	if req.TimeOut.After(shiftEndTime) {
-		overtimeMinutes = int(req.TimeOut.Sub(shiftEndTime).Minutes())
-	}
-
-	statusOut := "on_time"
-	if req.TimeOut.Before(shiftEndTime) {
-		statusOut = "early_leave"
-	}
+	work := calculateWork(shiftStartTime, shiftEndTime, timeIn, timeOut)
 
 	now := time.Now()
 	var result *models.Attendance
@@ -1173,13 +1206,13 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 	res, err := s.repo.TxManager.WithinTransactionWithResult(func(tx *gorm.DB) (interface{}, error) {
 		var err error
 		result, err = s.repo.Attendance.UpdateMap(tx, &models.Attendance{ID: id}, map[string]interface{}{
-			"time_in":           req.TimeIn,
-			"time_out":          req.TimeOut,
+			"time_in":           timeIn,
+			"time_out":          timeOut,
 			"status":            status,
-			"status_out":        statusOut,
-			"duration":          duration,
-			"duration_minutes":  durationMinutes,
-			"overtime_minutes":  overtimeMinutes,
+			"status_out":        work.StatusOut,
+			"duration":          work.Duration,
+			"duration_minutes":  work.DurationMinutes,
+			"overtime_minutes":  work.OvertimeMinutes,
 			"corrected_by":      callerID,
 			"corrected_at":      now,
 			"correction_reason": req.CorrectionReason,
@@ -1189,6 +1222,7 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 		}
 
 		_ = s.NotificationCreate(ctx, &NotificationCreateParams{
+			UserID:  existing.UserID,
 			Type:    "warning",
 			Title:   "Absensi Dikoreksi",
 			Message: fmt.Sprintf("Record absensi #%d telah dikoreksi oleh HR", id),
@@ -1208,7 +1242,7 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 
 	result = res.(*models.Attendance)
 	dto := dtos.ToAttendanceDTO(result)
-	s.Logger.LogEnd("AttendanceCorrect", "Attendance %d corrected by user %d, status=%s, duration=%s", id, callerID, status, duration)
+	s.Logger.LogEnd("AttendanceCorrect", "Attendance %d corrected by user %d, status=%s, duration=%s", id, callerID, status, work.Duration)
 	return &dto, nil
 }
 
@@ -1228,16 +1262,7 @@ func (s *Services) AttendanceReport(ctx context.Context, req dtos.AttendanceRepo
 		pageSize = 20
 	}
 
-	// Use FindHistoryAll with optional user_id filter
-	var result *repositories.PagedResult[models.Attendance]
-	var err error
-
-	if req.UserID != nil {
-		result, err = s.repo.Attendance.FindHistory(nil, *req.UserID, dateFrom, dateTo, req.Status, page, pageSize, "User", "Shift", "Office")
-	} else {
-		result, err = s.repo.Attendance.FindHistoryAll(nil, dateFrom, dateTo, req.Status, page, pageSize, "User", "Shift", "Office")
-	}
-
+	result, err := s.repo.Attendance.FindHistoryAll(nil, req.UserID, req.Department, dateFrom, dateTo, req.Status, page, pageSize, "User", "Shift", "Office")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceReport", "Failed to fetch report: %v", err)
 		return nil, err
@@ -1285,15 +1310,7 @@ func (s *Services) AttendanceReportExport(ctx context.Context, req dtos.Attendan
 
 	// Fetch up to maxReportExportRows in one page — if the true total exceeds
 	// that, reject instead of silently exporting a truncated file.
-	var result *repositories.PagedResult[models.Attendance]
-	var err error
-
-	if req.UserID != nil {
-		result, err = s.repo.Attendance.FindHistory(nil, *req.UserID, dateFrom, dateTo, req.Status, 1, maxReportExportRows, "User", "Shift", "Office")
-	} else {
-		result, err = s.repo.Attendance.FindHistoryAll(nil, dateFrom, dateTo, req.Status, 1, maxReportExportRows, "User", "Shift", "Office")
-	}
-
+	result, err := s.repo.Attendance.FindHistoryAll(nil, req.UserID, req.Department, dateFrom, dateTo, req.Status, 1, maxReportExportRows, "User", "Shift", "Office")
 	if err != nil {
 		s.Logger.LogEndWithError("AttendanceReportExport", "Failed to fetch report: %v", err)
 		return nil, err
@@ -1406,38 +1423,30 @@ func (s *Services) AttendanceLateStats(ctx context.Context, dateFrom, dateTo *st
 		return nil, err
 	}
 
-	// Calculate statistics
-	totalLateDays := len(result.Data)
-	totalLateMinutes := 0
-	trendMap := make(map[string]*dtos.LateTrendDTO)
-	details := make([]dtos.LateDetailDTO, len(result.Data))
-
-	for i, att := range result.Data {
-		// Calculate late minutes (difference between time_in and shift start)
-		lateMinutes := 0
-		if att.TimeIn != nil && att.Shift.StartTime != "" {
-			shiftStart, _ := time.Parse("15:04", att.Shift.StartTime)
-			// Use att.Date (shiftDate) as the base — correct for cross-midnight check-ins after midnight
-			// where att.TimeIn.Date() would be the next day but shiftStart belongs to att.Date.
-			shiftStartTime := time.Date(att.Date.Year(), att.Date.Month(), att.Date.Day(), shiftStart.Hour(), shiftStart.Minute(), 0, 0, att.TimeIn.Location())
-			diff := att.TimeIn.Sub(shiftStartTime)
-			if diff > 0 {
-				lateMinutes = int(diff.Minutes())
-			}
+	// Totals and trend cover every matching record, only the details are paged
+	days, err := s.repo.Attendance.FindLateTrend(nil, df, dt, userID)
+	if err != nil {
+		s.Logger.LogEndWithError("AttendanceLateStats", "Failed to fetch late trend: %v", err)
+		return nil, err
+	}
+	totalLateDays, totalLateMinutes := 0, 0
+	trend := make([]dtos.LateTrendDTO, len(days))
+	for i, d := range days {
+		totalLateDays += d.LateCount
+		totalLateMinutes += d.TotalMinutes
+		trend[i] = dtos.LateTrendDTO{
+			Date:         d.Date.Format("2006-01-02"),
+			LateCount:    d.LateCount,
+			TotalMinutes: d.TotalMinutes,
 		}
-		totalLateMinutes += lateMinutes
+	}
 
-		// Build trend
-		dateStr := att.Date.Format("2006-01-02")
-		if trend, exists := trendMap[dateStr]; exists {
-			trend.LateCount++
-			trend.TotalMinutes += lateMinutes
-		} else {
-			trendMap[dateStr] = &dtos.LateTrendDTO{
-				Date:         dateStr,
-				LateCount:    1,
-				TotalMinutes: lateMinutes,
-			}
+	details := make([]dtos.LateDetailDTO, len(result.Data))
+	for i, att := range result.Data {
+		// Late minutes count from the shift start on the record's date (correct for a night shift after midnight)
+		lateMinutes := 0
+		if start, _, ok := shiftWindow(att.Shift, att.Date); ok && att.TimeIn != nil {
+			lateMinutes = max(0, int(att.TimeIn.Sub(start).Minutes()))
 		}
 
 		// Build detail
@@ -1470,15 +1479,6 @@ func (s *Services) AttendanceLateStats(ctx context.Context, dateFrom, dateTo *st
 			OfficeName:  officeName,
 		}
 	}
-
-	// Convert trend map to sorted slice
-	trend := make([]dtos.LateTrendDTO, 0, len(trendMap))
-	for _, t := range trendMap {
-		trend = append(trend, *t)
-	}
-	sort.Slice(trend, func(i, j int) bool {
-		return trend[i].Date < trend[j].Date
-	})
 
 	avgLateMinutes := float64(0)
 	if totalLateDays > 0 {

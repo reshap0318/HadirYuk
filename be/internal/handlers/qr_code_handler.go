@@ -25,7 +25,7 @@ func (h *Handlers) QRCodeGenerate(c *gin.Context) {
 			helpers.NotFound(c, "Office not found")
 			return
 		}
-		helpers.InternalServerError(c, "Failed to generate QR code")
+		helpers.HandleError(c, err, "Failed to generate QR code")
 		return
 	}
 
@@ -55,7 +55,7 @@ func (h *Handlers) QRCodeRevoke(c *gin.Context) {
 			helpers.NotFound(c, "QR code not found")
 			return
 		}
-		helpers.InternalServerError(c, "Failed to revoke QR code")
+		helpers.HandleError(c, err, "Failed to revoke QR code")
 		return
 	}
 

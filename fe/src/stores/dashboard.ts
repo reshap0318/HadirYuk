@@ -102,23 +102,31 @@ export const useDashboardStore = defineStore('dashboard', () => {
     }
   }
 
-  async function fetchSchedule(
-    dateFrom: string,
-    dateTo: string,
-    page = 1,
-    pageSize = 50,
-  ): Promise<void> {
+  // Only the newest request may write state: a slow month must not overwrite the one now shown.
+  let scheduleRequest = 0
+
+  async function fetchSchedule(dateFrom: string, dateTo: string): Promise<void> {
+    const request = ++scheduleRequest
     loading.value.schedule = true
     try {
-      const { data } = await get<IApiResponse<IScheduleEmployee[]>>('/shifts/schedule', {
-        params: { date_from: dateFrom, date_to: dateTo, page, page_size: pageSize },
-      })
-      schedule.value = data.data || []
+      // the calendar needs every employee, so walk all pages
+      const employees: IScheduleEmployee[] = []
+      let page = 1
+      let totalPages = 1
+      do {
+        const { data } = await get<IApiResponse<IScheduleEmployee[]>>('/shifts/schedule', {
+          params: { date_from: dateFrom, date_to: dateTo, page, page_size: 50 },
+        })
+        if (request !== scheduleRequest) return
+        employees.push(...(data.data || []))
+        totalPages = data.metadata?.total_pages || 1
+      } while (++page <= totalPages)
+      schedule.value = employees
     } catch (error: any) {
       console.error('Failed to fetch schedule:', error)
-      schedule.value = []
+      if (request === scheduleRequest) schedule.value = []
     } finally {
-      loading.value.schedule = false
+      if (request === scheduleRequest) loading.value.schedule = false
     }
   }
 

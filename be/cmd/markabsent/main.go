@@ -94,6 +94,9 @@ func processDate(db *gorm.DB, logger *helpers.Logger, loc *time.Location, now, t
 		Preload("Shift").
 		Where("is_active = true AND start_date <= ? AND (end_date IS NULL OR end_date >= ?)",
 			startOfDay, startOfDay).
+		// Deleting a user or shift leaves its assignments behind.
+		Where("user_id IN (?) AND shift_id IN (?)",
+			db.Model(&models.User{}).Select("id"), db.Model(&models.Shift{}).Select("id")).
 		Find(&assignments).Error; err != nil {
 		logger.Printf("[markabsent] ERROR fetching assignments for %s: %v", dateLabel, err)
 		failed++

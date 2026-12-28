@@ -21,9 +21,9 @@ last_modified: 2026-06-15
 |------------|--------|--------|-------------|
 | `attendance.checkin` | attendance | checkin | Can check-in (geotagging) |
 | `attendance.checkout` | attendance | checkout | Can check-out (geotagging) |
-| `attendance.view-all` | attendance | view-all | Can view all attendance history (NOT YET IMPLEMENTED) |
+| `attendance.view-all` | attendance | view-all | Can view attendance, schedule and shift assignments of all employees |
 | `attendance.export` | attendance | export | Can export attendance report (NOT YET IMPLEMENTED) |
-| `attendance.correct` | attendance | correct | Can correct attendance record (NOT YET IMPLEMENTED) |
+| `attendance.correct` | attendance | correct | Can correct attendance record |
 | `shift.index` | shift | index | Can view shift list |
 | `shift.create` | shift | create | Can create new shift |
 | `shift.update` | shift | update | Can update shift |

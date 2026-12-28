@@ -151,8 +151,8 @@ HadirYuk
   - Validasi lokasi dalam radius kantor terdekat
   - Backend validasi foto: file ada di `storage/tmp`, extension `.jpg`/`.jpeg`/`.png`/`.webp`, ukuran ≤ 5MB
   - Backend pindahkan foto dari `storage/tmp` ke `storage/attendance-evidence`
-  - Backend tentukan status: `present` jika check-in dalam `[shiftStart - 15min, shiftStart + 15min]`, `late` jika setelahnya
-  - Validasi check-in window: `[shiftStart - 15min, shiftEnd]` — di luar window = error
+  - Backend tentukan status: `present` jika check-in tidak melewati menit `shiftStart`, `late` mulai satu menit setelahnya, misalnya shift 08:00 telat mulai 08:01 (`flexi_minutes` tidak menoleransi keterlambatan)
+  - Validasi check-in window: `[shiftStart - flexi_minutes, shiftEnd]` — di luar window = error
   - Backend simpan record absensi dengan: user_id, shift_id, date, time_in, lat_in, lng_in, office_id, status, distance_meters, image_in (file path)
   - Jika lokasi tidak valid, tampilkan error "Anda berada di luar area kantor"
   - Jika upload foto gagal, tampilkan error "Foto bukti tidak valid atau tidak ditemukan"
@@ -188,15 +188,16 @@ HadirYuk
   - Validasi lokasi dalam radius kantor terdekat
   - Backend validasi foto: file ada di `storage/tmp`, extension `.jpg`/`.jpeg`/`.png`/`.webp`, ukuran ≤ 5MB
   - Backend pindahkan foto dari `storage/tmp` ke `storage/attendance-evidence`
-  - Backend validasi check-out window: tidak bisa check-out sebelum `shiftEnd - 15min`
-  - Backend hitung `overtime_minutes` jika check-out > `shiftEnd + 15min` (selisih dari `shiftEnd + 15min`)
+  - Backend validasi check-out window: tidak bisa check-out sebelum `shiftEnd - flexi_minutes`
+  - Backend hitung `overtime_minutes` jika check-out > `shiftEnd` (selisih dari `shiftEnd`); check-out sebelum `shiftEnd` berstatus `early_leave`
   - Backend hitung duration = check_out_time - check_in_time (human-readable: "Xh Ym")
   - Backend update record absensi dengan: time_out, lat_out, lng_out, image_out (file path), duration, overtime_minutes
   - Catat: check_out_time, check_out_lat, check_out_lng, check_out_photo_url (dari UUID), duration, overtime_minutes
 - **Post-condition:** Attendance record updated dengan check-out data
 - **Edge Cases:**
-  - Check-out sebelum minimum window (`shiftEnd - 15min`): **BLOCK** dengan error "Belum waktunya check-out. Check-out dapat dilakukan setelah [HH:mm]"
-  - Check-out lembur (> `shiftEnd + 15min`): `overtime_minutes` dihitung dan disimpan
+  - Check-out sebelum minimum window (`shiftEnd - flexi_minutes`): **BLOCK** dengan error "Belum waktunya check-out. Check-out dapat dilakukan setelah [HH:mm]"
+  - Check-out lembur (> `shiftEnd`): `overtime_minutes` dihitung dan disimpan
+  - Check-out lebih dari 24 jam setelah `shiftEnd` dianggap lupa: durasi dihitung sampai `shiftEnd` tanpa lembur, dan HR bisa mengoreksinya
   - User lupa check-out: session tetap aktif, block check-in baru sampai di-checkout (cross-day scenario)
   - Check-out di lokasi berbeda dari check-in: allow (validasi terhadap kantor terdekat, bukan kantor check-in)
 
@@ -238,7 +239,7 @@ HadirYuk
 - **Pre-condition:** HR Admin login
 - **Business Logic:**
   - Input: shift name, start time, end time, break duration, color code
-  - Validasi: nama shift unik, end time > start time
+  - Validasi: nama shift unik; end time lebih kecil dari start time berarti shift selesai keesokan harinya
   - Hitung total work hours otomatis
   - Simpan shift
 - **Post-condition:** Shift baru tersimpan
@@ -250,6 +251,7 @@ HadirYuk
   - Pilih employee (bisa multiple) dan shift
   - Tentukan tanggal mulai dan tanggal selesai (wajib diisi)
   - Bisa assign multiple employee sekaligus
+  - Karyawan yang tidak bisa di-assign (bentrok, tidak ditemukan, gagal disimpan) dilewati dan ditampilkan beserta alasannya; kalau tidak ada yang tersimpan, request ditolak (422)
   - Validasi: employee belum punya shift aktif di tanggal yang sama
 - **Post-condition:** Employee ter-assign ke shift
 
@@ -549,9 +551,9 @@ HadirYuk
 | -------------- | ------------ | ------------------------ |
 | Shift Name     | Input text   | Required, unique         |
 | Start Time     | Time picker  | Required                 |
-| End Time       | Time picker  | Required, > start time   |
+| End Time       | Time picker  | Required; earlier than start time = ends the next day |
 | Break Duration | Number       | Required, in minutes     |
-| Flexi Minutes  | Number       | Optional, tolerance in minutes |
+| Flexi Minutes  | Number       | Optional, minutes check-in/check-out opens early; does not excuse lateness |
 | Color Code     | Color picker | Required                 |
 | Save Button    | Button       | Disabled if form invalid |
 ### §3.8 User Management Form
@@ -802,7 +804,7 @@ flowchart TD
 | Ukuran foto terlalu besar          | "Ukuran foto terlalu besar (maks 5MB)"   | Retry upload            |
 | Sudah check-in untuk shift ini     | "Anda sudah melakukan check-in untuk shift [nama] hari ini" | Disable check-in button |
 | Ada session aktif belum check-out  | "Anda memiliki sesi check-in yang belum di-checkout dari tanggal [DD/MM]. Silakan check-out terlebih dahulu." | Redirect ke check-out |
-| Belum check-in saat check-out      | "Belum melakukan check-in"               | Redirect ke check-in    |
+| Belum check-in saat check-out      | "Tidak ada sesi yang berjalan: Anda belum check-in atau sudah check-out"| Redirect ke check-in    |
 | Check-out sebelum window           | "Belum waktunya check-out. Check-out dapat dilakukan setelah [HH:mm]" | Tidak simpan absensi |
 | Check-in di luar window            | "Waktu check-in di luar jendela shift yang diperbolehkan" | Tidak simpan absensi |
 | Tidak ada shift applicable         | "Tidak ada shift yang tersedia untuk check-in saat ini" | Tidak simpan absensi |

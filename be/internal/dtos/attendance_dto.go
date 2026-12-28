@@ -134,7 +134,7 @@ type TodaysShiftDTO struct {
 	StartTime string               `json:"start_time"`
 	EndTime   string               `json:"end_time"`
 	ColorCode string               `json:"color_code"`
-	Status    string               `json:"status"` // "not_started", "active", "completed"
+	Status    string               `json:"status"` // "not_started", "active", "completed", "missed" (ended without check-in)
 	Session   *AttendanceSessionDTO `json:"session,omitempty"`
 }
 
