@@ -240,12 +240,12 @@ func buildRecord(rng *rand.Rand, userID, shiftID uint, office models.OfficeLocat
 	switch {
 	case roll < presentPct:
 		status = "present"
-		// -10..+15 minutes around shift start, within the 15min flexi window.
-		timeIn = shiftStart.Add(time.Duration(rng.Intn(26)-10) * time.Minute)
+		// -10..0 minutes before shift start: flexi does not excuse lateness.
+		timeIn = shiftStart.Add(time.Duration(rng.Intn(11)-10) * time.Minute)
 	case roll < latePct:
 		status = "late"
-		// 16..55 minutes late, past the flexi window.
-		timeIn = shiftStart.Add(time.Duration(16+rng.Intn(40)) * time.Minute)
+		// 1..55 minutes late.
+		timeIn = shiftStart.Add(time.Duration(1+rng.Intn(55)) * time.Minute)
 	default:
 		return nil, roll
 	}

@@ -590,7 +590,7 @@ last_modified: 2026-06-15
 - **Priority:** P0
 - **Estimated Effort:** 6h
 - **Status:** [x]
-- **Note:** Implements `findApplicableShift()` for auto-detecting shift based on current time window. Check-in window: `[shiftStart - flexi_minutes, shiftEnd]`. Check-out window: `[shiftEnd - flexi_minutes, ∞)`. Status logic: `present` if not after `shiftStart`, else `late` (flexi does not excuse lateness). Overtime calculation: minutes after `shiftEnd`. Cross-day support: active session check across ALL dates.
+- **Note:** Implements `findApplicableShift()` for auto-detecting shift based on current time window. Check-in window: `[shiftStart - flexi_minutes, shiftEnd]`. Check-out window: `[shiftEnd - flexi_minutes, ∞)`. Status logic: `present` up to and including the minute of `shiftStart`, else `late` (flexi does not excuse lateness). Overtime calculation: minutes after `shiftEnd`. Cross-day support: active session check across ALL dates.
 - **FSD Ref:**
   - §2.2.1 Functional Requirements — Check-in (Geotagging + Photo Evidence)
   - §2.2.3 Functional Requirements — Check-out (Geotagging + Photo Evidence)

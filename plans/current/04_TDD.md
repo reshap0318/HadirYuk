@@ -397,7 +397,7 @@ erDiagram
 
 > **Photo Validation:** Backend validates the `image` UUID by checking file existence in `storage/tmp`, verifying file extension (`.jpg`, `.jpeg`, `.png`, `.webp`), and ensuring file size ≤ 5MB. On success, the file is moved from `storage/tmp` to `storage/attendance-evidence`.
 
-> **Check-in Window Logic:** User can check-in within `[shiftStart - flexi_minutes, shiftEnd]`. Status is `present` if check-in is not after `shiftStart`, otherwise `late`; `flexi_minutes` does not excuse lateness. Check-in outside this window is rejected.
+> **Check-in Window Logic:** User can check-in within `[shiftStart - flexi_minutes, shiftEnd]`. Status is `present` up to and including the minute of `shiftStart`, `late` from one minute after it (08:00 shift: late from 08:01); `flexi_minutes` does not excuse lateness. Check-in outside this window is rejected.
 
 > **Check-out Window Logic:** User can check-out from `shiftEnd - flexi_minutes` onwards. Check-out before that is rejected. Check-out before `shiftEnd` is `early_leave`; after `shiftEnd`, `overtime_minutes` is counted from `shiftEnd`. More than 24 hours after `shiftEnd` it counts as forgotten: duration up to `shiftEnd`, no overtime.
 

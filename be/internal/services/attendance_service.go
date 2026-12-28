@@ -293,7 +293,7 @@ func (s *Services) AttendanceCheckIn(ctx context.Context, req dtos.AttendanceChe
 
 	// MS-07: findApplicableShift already checked the window; flexi does not excuse lateness
 	status := "present"
-	if now.After(shiftResult.Start) {
+	if isLate(now, shiftResult.Start) {
 		status = "late"
 	}
 
@@ -421,7 +421,7 @@ func (s *Services) AttendanceQRCheckIn(ctx context.Context, req dtos.AttendanceQ
 
 	// MS-07: findApplicableShift already checked the window; flexi does not excuse lateness
 	status := "present"
-	if now.After(shiftResult.Start) {
+	if isLate(now, shiftResult.Start) {
 		status = "late"
 	}
 
@@ -756,6 +756,11 @@ func shiftWindow(shift models.Shift, date time.Time) (start, end time.Time, ok b
 	start = time.Date(date.Year(), date.Month(), date.Day(), startClock.Hour(), startClock.Minute(), 0, 0, time.Local)
 	end = time.Date(date.Year(), date.Month(), endDay, endClock.Hour(), endClock.Minute(), 0, 0, time.Local)
 	return start, end, true
+}
+
+// isLate counts whole minutes, as the pages show them: for a shift at 08:00, 08:00:59 is on time and 08:01 is late.
+func isLate(timeIn, shiftStart time.Time) bool {
+	return !timeIn.Before(shiftStart.Add(time.Minute))
 }
 
 // maxAfterShift is how long after the shift end a check-out can still be real. Later means it was forgotten.
@@ -1167,13 +1172,6 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 
 	// The browser may send another UTC offset; shift hours are in server time.
 	timeIn, timeOut := req.TimeIn.Local(), req.TimeOut.Local()
-	// The form has no seconds: 08:00 for an unchanged 08:00:30 must not turn late into present.
-	if existing.TimeIn != nil && timeIn.Equal(existing.TimeIn.Truncate(time.Minute)) {
-		timeIn = *existing.TimeIn
-	}
-	if existing.TimeOut != nil && timeOut.Equal(existing.TimeOut.Truncate(time.Minute)) {
-		timeOut = *existing.TimeOut
-	}
 	if !timeOut.After(timeIn) {
 		return nil, &helpers.FieldError{Field: "time_out", Message: "Jam check-out harus setelah jam check-in"}
 	}
@@ -1197,7 +1195,7 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 	}
 
 	status := "present"
-	if timeIn.After(shiftStartTime) {
+	if isLate(timeIn, shiftStartTime) {
 		status = "late"
 	}
 	work := calculateWork(shiftStartTime, shiftEndTime, timeIn, timeOut)

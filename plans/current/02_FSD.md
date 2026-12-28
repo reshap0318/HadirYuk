@@ -151,7 +151,7 @@ HadirYuk
   - Validasi lokasi dalam radius kantor terdekat
   - Backend validasi foto: file ada di `storage/tmp`, extension `.jpg`/`.jpeg`/`.png`/`.webp`, ukuran ≤ 5MB
   - Backend pindahkan foto dari `storage/tmp` ke `storage/attendance-evidence`
-  - Backend tentukan status: `present` jika check-in tidak melewati `shiftStart`, `late` jika setelahnya (`flexi_minutes` tidak menoleransi keterlambatan)
+  - Backend tentukan status: `present` jika check-in tidak melewati menit `shiftStart`, `late` mulai satu menit setelahnya, misalnya shift 08:00 telat mulai 08:01 (`flexi_minutes` tidak menoleransi keterlambatan)
   - Validasi check-in window: `[shiftStart - flexi_minutes, shiftEnd]` — di luar window = error
   - Backend simpan record absensi dengan: user_id, shift_id, date, time_in, lat_in, lng_in, office_id, status, distance_meters, image_in (file path)
   - Jika lokasi tidak valid, tampilkan error "Anda berada di luar area kantor"

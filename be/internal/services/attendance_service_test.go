@@ -187,6 +187,15 @@ func TestBuildTodayStatus(t *testing.T) {
 	}
 }
 
+func TestIsLate(t *testing.T) {
+	start := testTime("2026-12-10 08:00")
+	for offset, want := range map[time.Duration]bool{-time.Minute: false, 0: false, 59 * time.Second: false, time.Minute: true} {
+		if got := isLate(start.Add(offset), start); got != want {
+			t.Errorf("start %+v: late=%v, want %v", offset, got, want)
+		}
+	}
+}
+
 func TestCalculateWork(t *testing.T) {
 	for _, c := range []struct {
 		name    string

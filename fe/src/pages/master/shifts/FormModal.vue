@@ -116,8 +116,8 @@ defineExpose({ show, close })
         />
         <p class="-mt-3 text-xs text-gray-500">
           Flexi hanya membuka check-in dan check-out lebih awal, mulai dari (waktu mulai - flexi)
-          untuk check-in. Flexi bukan toleransi keterlambatan: check-in setelah waktu mulai
-          berstatus "late".
+          untuk check-in. Flexi bukan toleransi keterlambatan: check-in satu menit setelah waktu
+          mulai sudah berstatus "late".
         </p>
 
         <div>
