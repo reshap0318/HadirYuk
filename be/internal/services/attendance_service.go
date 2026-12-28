@@ -1290,10 +1290,10 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 			"corrected_at":      now,
 			"correction_reason": req.CorrectionReason,
 		}
-		if locked.TimeIn == nil {
+		if !sameMinute(locked.TimeIn, timeIn) {
 			update["method_in"] = models.MethodManual
 		}
-		if locked.TimeOut == nil {
+		if !sameMinute(locked.TimeOut, timeOut) {
 			update["method_out"] = models.MethodManual
 		}
 		result, err = s.repo.Attendance.UpdateMap(tx, &models.Attendance{ID: id}, update)
@@ -1327,6 +1327,11 @@ func (s *Services) AttendanceCorrect(ctx context.Context, id uint, req dtos.Atte
 	dto := dtos.ToAttendanceDTO(result)
 	s.Logger.LogEnd("AttendanceCorrect", "Attendance %d corrected by user %d, status=%s, duration=%s", id, callerID, status, work.Duration)
 	return &dto, nil
+}
+
+// sameMinute compares like the correction form, which has no seconds: a time that HR left as it was keeps its method.
+func sameMinute(old *time.Time, corrected time.Time) bool {
+	return old != nil && old.Truncate(time.Minute).Equal(corrected.Truncate(time.Minute))
 }
 
 // AttendanceCorrections returns the correction log of an attendance, for its owner or for HR.

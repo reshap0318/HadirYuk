@@ -18,7 +18,8 @@ type ProfileUpdateRequest struct {
 
 // ChangePasswordRequest represents the request to change password.
 type ChangePasswordRequest struct {
-	NewPassword string `json:"new_password" validate:"required,min=6"`
+	CurrentPassword string `json:"current_password" validate:"required"`
+	NewPassword     string `json:"new_password" validate:"required,min=6"`
 }
 
 // FacePhotoRequest represents the request to upload face photo.

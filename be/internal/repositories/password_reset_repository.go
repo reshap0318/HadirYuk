@@ -1,6 +1,8 @@
 package repositories
 
 import (
+	"time"
+
 	"gorm.io/gorm"
 
 	"github.com/reshap0318/hadirYuk/internal/models"
@@ -18,31 +20,23 @@ func NewPasswordResetRepository(db *gorm.DB) *PasswordResetRepository {
 	}
 }
 
-// FindByEmail finds password reset records by email.
-func (r *PasswordResetRepository) FindByEmail(email string) ([]*models.PasswordReset, error) {
-	var resets []*models.PasswordReset
-	query := r.DB.Where("email = ? AND used = ?", email, false).Find(&resets)
-	return resets, query.Error
-}
-
-// FindByToken finds a password reset record by token.
-func (r *PasswordResetRepository) FindByToken(token string) (*models.PasswordReset, error) {
-	var reset models.PasswordReset
-	query := r.DB.Where("token = ? AND used = ?", token, false).First(&reset)
-	if query.Error != nil {
-		return nil, query.Error
+// Use marks the token of a reset link as used and returns it, or gorm.ErrRecordNotFound if it is unknown,
+// expired or used. One statement, so that a link works once even with two requests at the same time.
+func (r *PasswordResetRepository) Use(tx *gorm.DB, token string) (*models.PasswordReset, error) {
+	result := tx.Model(&models.PasswordReset{}).
+		Where("token = ? AND used = ? AND expires_at > ?", token, false, time.Now()).
+		Update("used", true)
+	if result.Error != nil {
+		return nil, result.Error
 	}
-	return &reset, nil
+	if result.RowsAffected == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	var reset models.PasswordReset
+	return &reset, tx.Where("token = ?", token).First(&reset).Error
 }
 
 // InvalidateByEmail marks all password reset tokens for an email as used.
-func (r *PasswordResetRepository) InvalidateByEmail(email string) error {
-	query := r.DB.Model(&models.PasswordReset{}).Where("email = ?", email).Update("used", true)
-	return query.Error
-}
-
-// InvalidateToken marks a specific token as used.
-func (r *PasswordResetRepository) InvalidateToken(token string) error {
-	query := r.DB.Model(&models.PasswordReset{}).Where("token = ?", token).Update("used", true)
-	return query.Error
+func (r *PasswordResetRepository) InvalidateByEmail(tx *gorm.DB, email string) error {
+	return tx.Model(&models.PasswordReset{}).Where("email = ? AND used = ?", email, false).Update("used", true).Error
 }

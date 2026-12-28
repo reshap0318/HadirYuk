@@ -30,7 +30,10 @@ async function handleForgotPassword() {
   isLoading.value = true
   try {
     await authStore.forgotPassword(formData.value.email)
-    swal.success('Berhasil', 'Tautan untuk mengatur ulang kata sandi telah dikirim ke email Anda.')
+    swal.success(
+      'Periksa Email Anda',
+      'Kalau email ini terdaftar, tautan untuk mengatur ulang kata sandi segera masuk dan berlaku 1 jam.',
+    )
     router.push('/login')
   } catch (error: any) {
     const message = error?.response?.data?.message || 'Gagal mengirim email reset password.'

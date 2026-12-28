@@ -61,7 +61,7 @@ func (c *EmailClient) SendEmail(req EmailRequest) error {
 
 // SendResetPasswordEmail sends a reset password email.
 func (c *EmailClient) SendResetPasswordEmail(to, token, resetURL string) error {
-	appName := helpers.GetEnv("APP_NAME", "Our Application")
+	appName := helpers.GetEnv("APP_NAME", "HadirYuk")
 	
 	body := templates.ResetPasswordEmail(token, resetURL, appName)
 
@@ -85,10 +85,11 @@ func (c *EmailClient) send(to, message string) error {
 		c.config.Host,
 	)
 
+	_, from := parseFromAddress(c.config.From) // the envelope takes the bare address, without a name
 	return smtp.SendMail(
 		addr,
 		auth,
-		c.config.From,
+		from,
 		[]string{to},
 		[]byte(message),
 	)

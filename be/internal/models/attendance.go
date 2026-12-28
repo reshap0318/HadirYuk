@@ -54,7 +54,7 @@ type Attendance struct {
 const (
 	MethodGPS    = "gps"
 	MethodQR     = "qr"
-	MethodManual = "manual" // filled by an HR correction
+	MethodManual = "manual" // set or changed by an HR correction
 )
 
 func (Attendance) TableName() string {

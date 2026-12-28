@@ -37,6 +37,7 @@ export interface IProfilePayload {
 }
 
 export interface IChangePasswordPayload {
+  current_password: string
   new_password: string
 }
 
@@ -72,10 +73,12 @@ export const useProfileStore = defineStore('profile', () => {
   }
 
   const changePasswordForm = reactive<IChangePasswordPayload>({
+    current_password: '',
     new_password: '',
   })
 
   const changePasswordFormRules = {
+    current_password: { required },
     new_password: { required, minLength: minLength(6) },
   }
 
@@ -156,9 +159,11 @@ export const useProfileStore = defineStore('profile', () => {
     useFormError().clear()
     try {
       await post<IApiResponse<void>>('/me/change-password', {
+        current_password: changePasswordForm.current_password,
         new_password: changePasswordForm.new_password,
       })
 
+      changePasswordForm.current_password = ''
       changePasswordForm.new_password = ''
 
       // The server has ended every session of this user, this one included.

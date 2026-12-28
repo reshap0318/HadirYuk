@@ -238,6 +238,9 @@ func (s *Services) UserUpdate(ctx context.Context, id uint, req dtos.UserUpdateR
 			if err := s.repo.UserSession.DeleteByUser(tx, id); err != nil {
 				return nil, err
 			}
+			if err := s.repo.PasswordReset.InvalidateByEmail(tx, existing.Email); err != nil {
+				return nil, err
+			}
 		}
 
 		if len(profileUpdates) > 0 {

@@ -24,10 +24,6 @@ export interface ILoginResponse {
   }
 }
 
-export interface IRefreshTokenPayload {
-  refresh_token: string
-}
-
 export interface IRefreshTokenResponse {
   token: string
   refresh_token: string
@@ -64,8 +60,7 @@ export const useAuthStore = defineStore('auth', () => {
       })
       const { token: newToken, refresh_token: newRefreshToken, user: userData } = response.data.data
 
-      token.value = newToken
-      refreshToken.value = newRefreshToken
+      setTokens(newToken, newRefreshToken)
       user.value = userData
 
       storage.setItem('token', newToken)
@@ -76,29 +71,59 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function refreshTokenFn(): Promise<void> {
-    if (!refreshToken.value) return
+  // Earlier access tokens of this login: a request that was still sent with one may be repeated.
+  const previousTokens = new Set<string>()
+  let renewal: Promise<boolean> | null = null
+
+  function setTokens(newToken: string, newRefreshToken: string | null): void {
+    if (token.value) previousTokens.add(token.value)
+    token.value = newToken
+    refreshToken.value = newRefreshToken
+  }
+
+  /**
+   * Called when the server refused the access token `sentToken`. True means that there is a newer one for the same
+   * login, so the request can be repeated; false that the login has ended. Throws if the server could not be asked.
+   */
+  async function renewToken(sentToken: string): Promise<boolean> {
+    if (!token.value) return false
+    if (sentToken !== token.value) return previousTokens.has(sentToken)
+    // one renewal for all requests that fail together
+    renewal ??= requestNewToken().finally(() => (renewal = null))
+    return renewal
+  }
+
+  async function requestNewToken(): Promise<boolean> {
+    if (reloadIfReplaced() || !refreshToken.value) return false
+    const oldToken = token.value
     try {
-      const response = await post<IApiResponse<IRefreshTokenResponse>>('/auth/refresh', {
-        refresh_token: refreshToken.value,
-      })
-      const { token: newToken, refresh_token: newRefreshToken } = response.data.data
-
-      token.value = newToken
-      refreshToken.value = newRefreshToken
-
-      storage.setItem('token', newToken)
-      storage.setItem('refresh_token', newRefreshToken)
-    } catch (error) {
-      console.error('Failed to refresh token', error)
-      logout()
+      const { data } = await post<IApiResponse<IRefreshTokenResponse>>(
+        '/auth/refresh',
+        { refresh_token: refreshToken.value },
+        { hideError: true },
+      )
+      if (token.value !== oldToken) return false // signed out while waiting
+      setTokens(data.data.token, data.data.refresh_token)
+      storage.setItem('token', token.value)
+      storage.setItem('refresh_token', refreshToken.value)
+      return true
+    } catch (error: any) {
+      if (error?.response?.status === 401) return false
+      throw error
     }
   }
 
-  // Another tab has signed in since this page was opened: clearing the storage would end that login too.
+  // Another tab has renewed the token or signed in since. For the same user this tab goes on with that login;
+  // for someone else it reloads, as clearing the storage would end that login too.
   function reloadIfReplaced(): boolean {
     const stored = storage.getItem<string>('token')
     if (!stored || stored === token.value) return false
+    const storedUser = storage.getItem<ILoginResponse['user']>('user')
+    if (user.value && storedUser?.id === user.value.id) {
+      setTokens(stored, storage.getItem<string>('refresh_token'))
+      user.value = storedUser
+      return false
+    }
     window.location.reload()
     return true
   }
@@ -116,6 +141,7 @@ export const useAuthStore = defineStore('auth', () => {
       ).catch(() => {})
     }
     token.value = null
+    previousTokens.clear()
     refreshToken.value = null
     user.value = null
     storage.clearAll()
@@ -145,7 +171,7 @@ export const useAuthStore = defineStore('auth', () => {
     form,
     formRules,
     login,
-    refreshTokenFn,
+    renewToken,
     logout,
     reloadIfReplaced,
     refreshAvatar,

@@ -1,13 +1,5 @@
 <script setup lang="ts">
-import {
-  UiButton,
-  UiModal,
-  FormInput,
-  FormPassword,
-  FormAvatar,
-  FormError,
-  UiBadge,
-} from '@/components/utils'
+import { UiButton, UiModal, FormInput, FormPassword, FormAvatar, UiBadge } from '@/components/utils'
 
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -58,6 +50,7 @@ function openEditModal() {
 }
 
 function openPasswordModal() {
+  profileStore.changePasswordForm.current_password = ''
   profileStore.changePasswordForm.new_password = ''
   vPassword$.value.$reset()
   formError.clear()
@@ -387,14 +380,20 @@ function openFacePhotoModal() {
     <UiModal v-model="showPasswordModal" title="Ubah Password" size="md" :persistent="true">
       <div class="space-y-5">
         <FormPassword
+          v-model="profileStore.changePasswordForm.current_password"
+          name="current_password"
+          label="Password Lama"
+          placeholder="Masukkan password sekarang"
+          :validation="vPassword$.current_password"
+        />
+
+        <FormPassword
           v-model="profileStore.changePasswordForm.new_password"
           name="new_password"
           label="Password Baru"
           placeholder="Masukkan password baru"
           :validation="vPassword$.new_password"
         />
-
-        <FormError name="new_password" :validation="undefined" />
       </div>
 
       <template #footer>

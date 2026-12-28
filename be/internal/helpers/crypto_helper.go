@@ -37,6 +37,12 @@ func HashString(str string) (string, error) {
 	return string(hashed), nil
 }
 
+// HashToken hashes a long random token. Unlike a password hash it is always the same, so it can be looked up.
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
 // VerifyString verifies a string against its hash.
 func VerifyString(str, hash string) error {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(str))
