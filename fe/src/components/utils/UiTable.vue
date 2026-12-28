@@ -62,15 +62,18 @@
         </tr>
       </thead>
       <tbody class="max-md:block">
-        <tr v-if="isLoading">
-          <td :colspan="columns.length" class="whitespace-nowrap px-4 py-6 text-center">
+        <tr v-if="isLoading" class="max-md:block">
+          <td
+            :colspan="columns.length"
+            class="max-md:block whitespace-nowrap px-4 py-6 text-center"
+          >
             <div class="mx-3">
               <UiSkeleton v-for="i in 2" :key="i" variant="text" />
             </div>
           </td>
         </tr>
-        <tr v-else-if="!datas || datas.length === 0">
-          <td :colspan="columns.length" class="px-4 py-8 text-center text-gray-500">
+        <tr v-else-if="!datas || datas.length === 0" class="max-md:block">
+          <td :colspan="columns.length" class="max-md:block px-4 py-8 text-center text-gray-500">
             <slot name="empty">Tidak ada data ditampilkan.</slot>
           </td>
         </tr>
@@ -98,8 +101,11 @@
                 </slot>
               </td>
             </tr>
-            <tr v-if="expand && expandRow[rowIndex]" class="border-b border-gray-100 bg-gray-50/50">
-              <td :colspan="columns.length" class="p-4">
+            <tr
+              v-if="expand && expandRow[rowIndex]"
+              class="border-b border-gray-100 bg-gray-50/50 max-md:block"
+            >
+              <td :colspan="columns.length" class="p-4 max-md:block">
                 <slot name="expandedCol" :value="row" :index="rowIndex"></slot>
               </td>
             </tr>

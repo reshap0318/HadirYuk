@@ -166,6 +166,7 @@ onMounted(() => {
         role="button"
         tabindex="0"
         @keydown.enter="openDetail(item)"
+        @keydown.space.prevent="openDetail(item)"
         @click="openDetail(item)"
       >
         <div class="flex items-center justify-between gap-2 text-sm">

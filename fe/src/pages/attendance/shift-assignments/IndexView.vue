@@ -273,7 +273,7 @@ onMounted(() => {
             </div>
             <div class="min-w-0 flex-1">
               <h3 class="truncate text-sm font-semibold text-gray-900">
-                {{ assignment.user?.name || 'Unknown' }}
+                {{ assignment.user?.name || 'Tanpa nama' }}
               </h3>
               <p class="truncate text-xs text-gray-500">{{ assignment.user?.email || '' }}</p>
             </div>
