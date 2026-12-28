@@ -457,6 +457,11 @@ export const useAttendanceStore = defineStore('attendance', () => {
         // a stray click or Enter must not cancel or count as overtime
         allowOutsideClick: false,
         focusConfirm: false,
+        // on small phones the answers open right under the finger: ignore the second tap of a double tap
+        didOpen: (popup) => {
+          popup.style.pointerEvents = 'none'
+          setTimeout(() => (popup.style.pointerEvents = ''), 800)
+        },
       })
       if (!answer.isConfirmed && !answer.isDenied) {
         swal.info('Check-out Belum Disimpan', 'Ulangi check-out untuk menyelesaikan absensi.')
