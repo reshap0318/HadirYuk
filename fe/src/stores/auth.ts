@@ -24,13 +24,19 @@ export interface ILoginResponse {
   }
 }
 
-export interface IRefreshTokenPayload {
-  refresh_token: string
-}
-
 export interface IRefreshTokenResponse {
   token: string
   refresh_token: string
+}
+
+// The user a token was made for. The stored user can be someone else's: every tab writes to the same storage.
+function ownerOf(token: string | null): number | null {
+  try {
+    const payload = token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    return JSON.parse(atob(payload)).user_id ?? null
+  } catch {
+    return null
+  }
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -64,8 +70,7 @@ export const useAuthStore = defineStore('auth', () => {
       })
       const { token: newToken, refresh_token: newRefreshToken, user: userData } = response.data.data
 
-      token.value = newToken
-      refreshToken.value = newRefreshToken
+      setTokens(newToken, newRefreshToken)
       user.value = userData
 
       storage.setItem('token', newToken)
@@ -76,27 +81,75 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function refreshTokenFn(): Promise<void> {
-    if (!refreshToken.value) return
-    try {
-      const response = await post<IApiResponse<IRefreshTokenResponse>>('/auth/refresh', {
-        refresh_token: refreshToken.value,
-      })
-      const { token: newToken, refresh_token: newRefreshToken } = response.data.data
+  // Earlier access tokens of this login: a request that was still sent with one may be repeated.
+  const previousTokens = new Set<string>()
+  let renewal: Promise<boolean> | null = null
 
-      token.value = newToken
-      refreshToken.value = newRefreshToken
-
-      storage.setItem('token', newToken)
-      storage.setItem('refresh_token', newRefreshToken)
-    } catch (error) {
-      console.error('Failed to refresh token', error)
-      logout()
-    }
+  function updateUser(changes: Partial<ILoginResponse['user']>): void {
+    adoptStoredLogin()
+    if (!user.value) return
+    user.value = { ...user.value, ...changes }
+    // not next to the token of another user's login
+    if (storage.getItem<string>('token') === token.value) storage.setItem('user', user.value)
   }
 
-  // Another tab has signed in since this page was opened: clearing the storage would end that login too.
+  function setTokens(newToken: string, newRefreshToken: string | null): void {
+    if (token.value) previousTokens.add(token.value)
+    token.value = newToken
+    refreshToken.value = newRefreshToken
+  }
+
+  /**
+   * Called when the server refused the access token `sentToken`. True means that there is a newer one for the same
+   * login, so the request can be repeated; false that the login has ended. Throws if the server could not be asked.
+   */
+  async function renewToken(sentToken: string): Promise<boolean> {
+    if (!token.value) return false
+    if (sentToken !== token.value) return previousTokens.has(sentToken)
+    // one renewal for all requests that fail together
+    renewal ??= requestNewToken().finally(() => (renewal = null))
+    return renewal
+  }
+
+  async function requestNewToken(): Promise<boolean> {
+    if (reloadIfReplaced() || !refreshToken.value) return false
+    const oldToken = token.value
+    if (storage.getItem<string>('token') !== oldToken) return false // signed out in another tab
+    let renewed: IRefreshTokenResponse | null = null
+    try {
+      const { data } = await post<IApiResponse<IRefreshTokenResponse>>(
+        '/auth/refresh',
+        { refresh_token: refreshToken.value },
+        { hideError: true },
+      )
+      renewed = data.data
+    } catch (error: any) {
+      if (error?.response?.status !== 401) throw error
+    }
+    if (token.value !== oldToken) return false // signed out while waiting
+    const stored = storage.getItem<string>('token')
+    // another tab signed out, signed in or was faster
+    if (stored !== oldToken) return !!stored && !reloadIfReplaced()
+    if (!renewed) return false
+    setTokens(renewed.token, renewed.refresh_token)
+    storage.setItem('token', token.value)
+    storage.setItem('refresh_token', refreshToken.value)
+    return true
+  }
+
+  // Another tab has renewed the token or signed in since: for the same user this tab goes on with that login.
+  function adoptStoredLogin(): void {
+    const stored = storage.getItem<string>('token')
+    const owner = ownerOf(stored)
+    if (!stored || stored === token.value || !owner || owner !== ownerOf(token.value)) return
+    setTokens(stored, storage.getItem<string>('refresh_token'))
+    const storedUser = storage.getItem<ILoginResponse['user']>('user')
+    if (storedUser?.id === owner) user.value = storedUser
+  }
+
+  // With someone else's login in the storage the page reloads, as clearing the storage would end that login too.
   function reloadIfReplaced(): boolean {
+    adoptStoredLogin()
     const stored = storage.getItem<string>('token')
     if (!stored || stored === token.value) return false
     window.location.reload()
@@ -116,6 +169,7 @@ export const useAuthStore = defineStore('auth', () => {
       ).catch(() => {})
     }
     token.value = null
+    previousTokens.clear()
     refreshToken.value = null
     user.value = null
     storage.clearAll()
@@ -124,9 +178,7 @@ export const useAuthStore = defineStore('auth', () => {
   // Photo links expire after some hours, but the stored user lives as long as the login.
   async function refreshAvatar(): Promise<void> {
     const { data } = await get<IApiResponse<{ avatar: string | null }>>('/me', { hideError: true })
-    if (!user.value) return
-    user.value = { ...user.value, avatar: data.data.avatar }
-    storage.setItem('user', user.value)
+    updateUser({ avatar: data.data.avatar })
   }
 
   async function forgotPassword(email: string): Promise<void> {
@@ -134,7 +186,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function resetPassword(token: string, new_password: string): Promise<void> {
-    await post('/auth/reset-password', { token, new_password })
+    await post('/auth/reset-password', { token, new_password }, { hideError: true }) // the page shows it
   }
 
   return {
@@ -145,10 +197,11 @@ export const useAuthStore = defineStore('auth', () => {
     form,
     formRules,
     login,
-    refreshTokenFn,
+    renewToken,
     logout,
     reloadIfReplaced,
     refreshAvatar,
+    updateUser,
     forgotPassword,
     resetPassword,
     isAuthenticated,

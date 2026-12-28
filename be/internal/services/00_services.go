@@ -36,6 +36,7 @@ type Services struct {
 	loginAddrLimiter    *helpers.RateLimiter
 	loginNetworkLimiter *helpers.RateLimiter
 	loginEmailLimiter   *helpers.RateLimiter
+	resetLimiter        *helpers.RateLimiter // reset links per email
 	loginKnownAddrs     *helpers.RateLimiter // not a limit: remembers which address logged in to which email
 
 	// AI chat feature (see internal/services/ai_chat_service.go)
@@ -61,6 +62,7 @@ func NewServices(repo *repositories.Repositories, redisClient *database.RedisCac
 		loginAddrLimiter:    helpers.NewRateLimiter(loginMaxPerAddress, loginWindowSecs),
 		loginNetworkLimiter: helpers.NewRateLimiter(loginMaxPerNetwork, loginWindowSecs),
 		loginEmailLimiter:   helpers.NewRateLimiter(loginMaxPerEmail, loginWindowSecs),
+		resetLimiter:        helpers.NewRateLimiter(resetMaxPerEmail, 60*60),
 		// shortcut: forgotten on restart, store the address with the session if employees then still get blocked.
 		loginKnownAddrs: helpers.NewRateLimiter(1, loginKnownAddrSecs),
 	}

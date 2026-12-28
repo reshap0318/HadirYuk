@@ -402,7 +402,7 @@ erDiagram
 | `/api/auth/login` | POST | ❌ | - | `{ "email": "string", "password": "string" }` | `{ "code": 200, "message": "...", "data": { "token": "...", "refresh_token": "...", "user": { "id": 1, "name": "...", "email": "...", "roles": ["..."] } } }` |
 | `/api/auth/logout` | POST | ❌ | - | `{ "refresh_token": "string" }`, or no body and a bearer access token | `{ "code": 200, "message": "Logout successful" }` |
 | `/api/auth/refresh` | POST | ❌ | - | `{ "refresh_token": "string" }` | `{ "code": 200, "message": "...", "data": { "token": "..." } }` |
-| `/api/auth/forgot-password` | POST | ❌ | - | `{ "email": "string" }` | `{ "code": 200, "message": "Reset link sent to email" }` |
+| `/api/auth/forgot-password` | POST | ❌ | - | `{ "email": "string" }` | `{ "code": 200, "message": "Reset password email sent" }` (same answer for an unknown email; max 3 per email per hour) |
 | `/api/auth/reset-password` | POST | ❌ | - | `{ "token": "string", "new_password": "string" }` | `{ "code": 200, "message": "Password reset successfully" }` |
 
 ### §4.2 Attendance Endpoints
@@ -430,7 +430,7 @@ erDiagram
 
 > **Recorded Shift Hours:** `shift_start`/`shift_end` are copied from the shift when the attendance is created. Lateness, check-out and corrections use them, so editing a shift does not change attendances that already exist.
 
-> **Method:** `method_in`/`method_out` are `gps`, `qr`, `manual` (an HR correction filled an empty time) or empty (unknown or absent).
+> **Method:** `method_in`/`method_out` are `gps`, `qr`, `manual` (an HR correction filled or changed the time) or empty (unknown or absent).
 
 > **Correction Log:** each correction adds a row to `attendance_corrections` with the values before and after, in the same transaction. Corrections made before this table exist only as `corrected_*` on the attendance.
 
@@ -528,7 +528,7 @@ erDiagram
 |----------|--------|------|------------|-----------------|------------------|
 | `/api/me` | GET | ✅ | baseline | - | `{ "code": 200, "message": "...", "data": { "id": 1, "name": "...", "email": "...", "avatar": "..." } }` |
 | `/api/me` | PUT | ✅ | baseline | `{ "name": "string", "avatar": "string" }` | `{ "code": 200, "message": "...", "data": { "id": 1, ... } }` |
-| `/api/me/change-password` | POST | ✅ | baseline | `{ "new_password": "string", "confirm_password": "string" }` | `{ "code": 200, "message": "Password changed successfully" }` |
+| `/api/me/change-password` | POST | ✅ | baseline | `{ "current_password": "string", "new_password": "string" }` | `{ "code": 200, "message": "Password changed successfully" }` |
 
 ### §4.11 Notification Endpoints (boilerplate existing)
 

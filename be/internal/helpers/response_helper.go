@@ -138,7 +138,7 @@ func HandleError(c *gin.Context, err error, fallbackMsg string) bool {
 		NotFound(c, "Data not found")
 	case ErrForbidden:
 		Forbidden(c, "Forbidden")
-	case ErrInvalidToken, ErrExpiredToken, ErrInvalidCredential, ErrTokenExpired, ErrTokenUsed, ErrTokenInvalid:
+	case ErrInvalidToken, ErrExpiredToken, ErrInvalidCredential, ErrTokenInvalid:
 		Unauthorized(c, err.Error())
 	default:
 		if fallbackMsg == "" {

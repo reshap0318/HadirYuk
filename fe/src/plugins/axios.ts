@@ -1,6 +1,7 @@
 declare module 'axios' {
   interface AxiosRequestConfig {
     cancelPreviousRequests?: boolean
+    isRepeated?: boolean
     hideError?: boolean
     hideError400?: boolean
     hideError401?: boolean
@@ -68,8 +69,30 @@ let isHandling401 = false
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     const config = error.config
+
+    // The access token lasts a day, the login longer: get a new token and repeat the request, once.
+    const sentToken = String(config?.headers?.Authorization ?? '').replace('Bearer ', '')
+    if (
+      error.response?.status === 401 &&
+      sentToken &&
+      !config.isRepeated &&
+      !config.url?.startsWith('/auth/')
+    ) {
+      try {
+        if (await useAuthStore().renewToken(sentToken)) {
+          return api({
+            ...config,
+            isRepeated: true,
+            headers: { ...config.headers, Authorization: undefined },
+          })
+        }
+      } catch (renewalError) {
+        error = renewalError // the server could not be asked: a failed request, not the end of the login
+      }
+    }
+
     const shouldHideAll = config?.hideError === true
 
     // Network error (no response)

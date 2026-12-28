@@ -24,6 +24,8 @@ const (
 	loginMaxPerNetwork = 15
 	loginMaxPerEmail   = 30
 	loginKnownAddrSecs = 30 * 24 * 60 * 60
+
+	resetMaxPerEmail = 3 // reset links per hour
 )
 
 // dummyPasswordHash is compared for an unknown email, so that it takes as long as a wrong password. Its cost is helpers.PasswordCost.
@@ -71,11 +73,7 @@ func (s *Services) AuthLogin(ctx context.Context, email, password, clientAddr st
 		info := c.limiter.Allow(c.key)
 		if !info.Allowed {
 			s.Logger.LogWarn("AuthLogin", "Too many failed logins for %s from %s", email, clientAddr)
-			minutes := max(1, int(math.Ceil(time.Until(time.Unix(info.Reset, 0)).Minutes())))
-			return nil, &helpers.CustomError{
-				Message: fmt.Sprintf("Terlalu banyak percobaan login. Coba lagi dalam %d menit.", minutes),
-				Status:  http.StatusTooManyRequests,
-			}
+			return nil, tooManyRequests("Terlalu banyak percobaan login.", info)
 		}
 	}
 
@@ -335,125 +333,103 @@ func collectPermissions(roles []models.Role) []dtos.PermissionDTO {
 	return perms
 }
 
-// AuthForgetPassword generates a reset token and sends it via email.
+// AuthForgetPassword emails a reset link if the email is registered.
 func (s *Services) AuthForgetPassword(ctx context.Context, email string) error {
-	s.Logger.LogStart("AuthForgetPassword", "Reset password request for: %s", email)
-
-	user, err := s.repo.User.FindByEmail(email)
-	if err != nil {
-		s.Logger.LogStep("AuthForgetPassword", "User not found: %s", email)
-		s.Logger.LogEndWithError("AuthForgetPassword", "Reset password failed - user not found")
-		return helpers.ErrNotFound
+	if info := s.resetLimiter.Allow(strings.ToLower(email)); !info.Allowed {
+		return tooManyRequests("Terlalu banyak permintaan reset password.", info)
 	}
-
-	s.Logger.LogStep("AuthForgetPassword", "User found: %s", email)
-
-	frontendURL := helpers.GetEnv("APP_FE_URL", "http://localhost:3000")
-
-	token, err := helpers.GenerateRandomString(32)
-	if err != nil {
-		s.Logger.LogError("AuthForgetPassword", "Failed to generate token: %v", err)
-		s.Logger.LogEndWithError("AuthForgetPassword", "Reset password failed - token generation error")
-		return err
-	}
-
-	s.Logger.LogStep("AuthForgetPassword", "Reset token generated")
-
-	hashedToken, err := helpers.HashString(token)
-	if err != nil {
-		s.Logger.LogError("AuthForgetPassword", "Failed to hash token: %v", err)
-		s.Logger.LogEndWithError("AuthForgetPassword", "Reset password failed - token hashing error")
-		return err
-	}
-
-	s.Logger.LogStep("AuthForgetPassword", "Token hashed successfully")
-
-	expiresAt := time.Now().Add(1 * time.Hour)
-
-	passwordReset := &models.PasswordReset{
-		Email:     user.Email,
-		Token:     hashedToken,
-		ExpiresAt: expiresAt,
-		Used:      false,
-	}
-
-	if _, err := s.repo.PasswordReset.Create(nil, passwordReset); err != nil {
-		s.Logger.LogError("AuthForgetPassword", "Failed to save reset token: %v", err)
-		s.Logger.LogEndWithError("AuthForgetPassword", "Reset password failed - database error")
-		return err
-	}
-
-	s.Logger.LogStep("AuthForgetPassword", "Reset token saved to database")
-
-	resetURL := frontendURL + "/reset-password?token=" + token
-
-	// Async email sending dengan logger
-	go func() {
-		if err := s.EmailClient.SendResetPasswordEmail(user.Email, token, resetURL); err != nil {
-			s.Logger.LogError("AuthForgetPassword", "Failed to send reset email to %s: %v", user.Email, err)
-		} else {
-			s.Logger.LogStep("AuthForgetPassword", "Reset email sent successfully to %s", user.Email)
-		}
-	}()
-
-	s.Logger.LogEnd("AuthForgetPassword", "Reset password request processed successfully")
-
+	// In the background: neither the answer nor its duration may tell whether the email is registered.
+	go s.sendResetLink(email)
 	return nil
 }
 
-// AuthResetPassword validates token and resets user password.
-func (s *Services) AuthResetPassword(ctx context.Context, token, newPassword string) error {
-	// Hash token to find in database
-	hashedToken, err := helpers.HashString(token)
-	if err != nil {
-		return helpers.ErrTokenInvalid
+func (s *Services) sendResetLink(email string) {
+	s.Logger.LogStart("AuthForgetPassword", "Reset password request for: %s", email)
+
+	user, err := s.repo.User.FindByEmail(email)
+	// Accent variants also match in MySQL; they would get requests of their own from the limiter.
+	if err != nil || strings.ToLower(user.Email) != strings.ToLower(email) {
+		s.Logger.LogEnd("AuthForgetPassword", "No email sent, no such user (%v)", err)
+		return
 	}
 
-	_, err = s.repo.TxManager.WithinTransactionWithResult(func(tx *gorm.DB) (interface{}, error) {
-		// Find reset record by token (hashed)
-		reset, err := s.repo.PasswordReset.FindByToken(hashedToken)
-		if err != nil {
-			return nil, helpers.ErrTokenInvalid
+	token, err := helpers.GenerateRandomString(32)
+	if err != nil {
+		s.Logger.LogEndWithError("AuthForgetPassword", "Failed to generate token: %v", err)
+		return
+	}
+	if _, err := s.repo.PasswordReset.Create(nil, &models.PasswordReset{
+		Email:     user.Email,
+		Token:     helpers.HashToken(token),
+		ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		s.Logger.LogEndWithError("AuthForgetPassword", "Failed to save reset token: %v", err)
+		return
+	}
+
+	resetURL := helpers.GetEnv("APP_FE_URL", "http://localhost:3000") + "/reset-password#token=" + token
+	if err := s.EmailClient.SendResetPasswordEmail(user.Email, token, resetURL); err != nil {
+		s.Logger.LogEndWithError("AuthForgetPassword", "Failed to send reset email to %s: %v", user.Email, err)
+		return
+	}
+	s.Logger.LogEnd("AuthForgetPassword", "Reset email sent to %s", user.Email)
+}
+
+// AuthResetPassword sets a new password with the token of a reset link and ends all sessions of the user.
+func (s *Services) AuthResetPassword(ctx context.Context, token, newPassword, clientAddr string) error {
+	reset, err := s.repo.PasswordReset.FindUsable(helpers.HashToken(token))
+	if err != nil {
+		return resetError(err)
+	}
+	user, err := s.repo.User.FindByEmail(reset.Email)
+	if err != nil {
+		return resetError(err)
+	}
+	hashedPassword, err := helpers.HashString(newPassword)
+	if err != nil {
+		return err
+	}
+
+	if err := s.repo.TxManager.WithinTransaction(func(tx *gorm.DB) error {
+		// The user row first, like every other password change; of two requests the second one fails here.
+		if err := s.repo.User.ReplacePassword(tx, user, hashedPassword); err != nil {
+			return err
 		}
-
-		// Check if token is expired
-		if reset.ExpiresAt.Before(time.Now()) {
-			return nil, helpers.ErrTokenExpired
+		if err := s.repo.PasswordReset.Use(tx, reset.ID); err != nil {
+			return err
 		}
+		return s.endAccess(tx, user)
+	}); err != nil {
+		return resetError(err)
+	}
 
-		// Check if token already used
-		if reset.Used {
-			return nil, helpers.ErrTokenUsed
-		}
+	// The owner of the mailbox: the wrong passwords from before must not block the new one.
+	addrKey := strings.ToLower(user.Email) + "|" + clientAddr
+	s.loginAddrLimiter.Clear(addrKey)
+	s.loginKnownAddrs.Allow(addrKey)
+	return nil
+}
 
-		// Find user by email
-		user, err := s.repo.User.FindByEmail(reset.Email)
-		if err != nil {
-			return nil, helpers.ErrNotFound
-		}
-
-		// Hash new password
-		hashedPassword, err := helpers.HashString(newPassword)
-		if err != nil {
-			return nil, err
-		}
-
-		// Update user password using generic UpdateMap
-		if _, err := s.repo.User.UpdateMap(tx, &models.User{Email: reset.Email}, map[string]interface{}{"password": hashedPassword}); err != nil {
-			return nil, err
-		}
-
-		if err := s.repo.UserSession.DeleteByUser(tx, user.ID); err != nil {
-			return nil, err
-		}
-
-		// Invalidate the token using generic UpdateMap
-		if _, err := s.repo.PasswordReset.UpdateMap(tx, &models.PasswordReset{Token: reset.Token}, map[string]interface{}{"used": true}); err != nil {
-			return nil, err
-		}
-
-		return nil, nil
-	})
-
+func resetError(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return helpers.ErrTokenInvalid
+	}
 	return err
+}
+
+// endAccess ends every session and open reset link of the user, after a password change.
+func (s *Services) endAccess(tx *gorm.DB, user *models.User) error {
+	if err := s.repo.PasswordReset.InvalidateByEmail(tx, user.Email); err != nil {
+		return err
+	}
+	return s.repo.UserSession.DeleteByUser(tx, user.ID)
+}
+
+// tooManyRequests is the 429 answer of a limiter, with the time left.
+func tooManyRequests(message string, info *helpers.RateLimitInfo) error {
+	minutes := max(1, int(math.Ceil(time.Until(time.Unix(info.Reset, 0)).Minutes())))
+	return &helpers.CustomError{
+		Message: fmt.Sprintf("%s Coba lagi dalam %d menit.", message, minutes),
+		Status:  http.StatusTooManyRequests,
+	}
 }

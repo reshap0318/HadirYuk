@@ -50,8 +50,12 @@ func BuildEmailMessage(config *EmailConfig, req EmailRequest) (string, error) {
 	builder.WriteString("Content-Transfer-Encoding: base64\r\n")
 	builder.WriteString("\r\n")
 
-	// Body (base64 encoded)
+	// Body (base64 encoded), in lines of 76 characters: SMTP servers may refuse lines over 998
 	body := base64.StdEncoding.EncodeToString([]byte(req.Body))
+	for len(body) > 76 {
+		builder.WriteString(body[:76] + "\r\n")
+		body = body[76:]
+	}
 	builder.WriteString(body)
 
 	return builder.String(), nil

@@ -34,7 +34,7 @@ Jika pertanyaan tidak relevan dengan data absensi/karyawan/shift, jawab langsung
 
 const aiChatSchemaContext = `Skema yang boleh diakses:
 - attendances(id, user_id, shift_id, shift_start, shift_end, date, office_id, status, status_out, time_in, time_out, duration_minutes, overtime_minutes, method_in, method_out)
-  shift_start/shift_end = jam shift saat absen (pakai ini untuk hitung telat, bukan shifts.start_time); status_out: on_time, early_leave, forgot (lupa check-out); method_in/method_out: gps, qr, manual (diisi koreksi HR), '' (tidak diketahui)
+  shift_start/shift_end = jam shift saat absen (pakai ini untuk hitung telat, bukan shifts.start_time); status_out: on_time, early_leave, forgot (lupa check-out); method_in/method_out: gps, qr, manual (diisi atau diubah koreksi HR), '' (tidak diketahui)
 - shifts(id, name, start_time, end_time)
 - office_locations(id, name, address)
 - user_shift_assignments(id, user_id, shift_id, date)

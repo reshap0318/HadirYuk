@@ -126,7 +126,7 @@ func (h *Handlers) AuthForgetPassword(c *gin.Context) {
 	}
 
 	if err := h.svcs.AuthForgetPassword(c.Request.Context(), req.Email); err != nil {
-		if helpers.HandleError(c, err, err.Error()) {
+		if helpers.HandleError(c, err, "Permintaan gagal. Coba lagi.") {
 			return
 		}
 	}
@@ -158,8 +158,8 @@ func (h *Handlers) AuthResetPassword(c *gin.Context) {
 		return
 	}
 
-	if err := h.svcs.AuthResetPassword(c.Request.Context(), req.Token, req.NewPassword); err != nil {
-		if helpers.HandleError(c, err, err.Error()) {
+	if err := h.svcs.AuthResetPassword(c.Request.Context(), req.Token, req.NewPassword, helpers.ClientAddr(c)); err != nil {
+		if helpers.HandleError(c, err, "Gagal mengubah password. Coba lagi.") {
 			return
 		}
 	}

@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -114,6 +115,18 @@ func (s *Services) ProfileChangePassword(ctx context.Context, userID uint, req d
 		return helpers.ErrNotFound
 	}
 
+	// Limited like a login: an open session must not be a way to guess the password.
+	limitKey := fmt.Sprintf("change-password|%d", userID)
+	if info := s.loginAddrLimiter.Allow(limitKey); !info.Allowed {
+		s.Logger.LogEndWithError("ProfileChangePassword", "Too many wrong passwords for user ID: %d", userID)
+		return tooManyRequests("Password lama salah terlalu sering.", info)
+	}
+	if !s.checkPassword(req.CurrentPassword, existing.Password) {
+		s.Logger.LogEndWithError("ProfileChangePassword", "Wrong current password for user ID: %d", userID)
+		return &helpers.FieldError{Field: "current_password", Message: "Password lama salah."}
+	}
+	s.loginAddrLimiter.Clear(limitKey)
+
 	hashedPassword, err := helpers.HashString(req.NewPassword)
 	if err != nil {
 		s.Logger.LogEndWithError("ProfileChangePassword", "Failed to hash password: %v", err)
@@ -121,14 +134,14 @@ func (s *Services) ProfileChangePassword(ctx context.Context, userID uint, req d
 	}
 
 	if err := s.repo.TxManager.WithinTransaction(func(tx *gorm.DB) error {
-		_, err := s.repo.User.UpdateMap(tx, &models.User{ID: userID}, map[string]interface{}{
-			"password": hashedPassword,
-		})
-		if err != nil {
+		if err := s.repo.User.ReplacePassword(tx, existing, hashedPassword); err != nil {
 			return err
 		}
-		return s.repo.UserSession.DeleteByUser(tx, userID)
+		return s.endAccess(tx, existing)
 	}); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			err = &helpers.FieldError{Field: "current_password", Message: "Password lama salah."} // changed meanwhile
+		}
 		s.Logger.LogEndWithError("ProfileChangePassword", "Failed to update password: %v", err)
 		return err
 	}

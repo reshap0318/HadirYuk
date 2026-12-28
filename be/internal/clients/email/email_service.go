@@ -1,6 +1,7 @@
 package email
 
 import (
+	"errors"
 	"fmt"
 	"net/smtp"
 
@@ -34,9 +35,7 @@ func (c *EmailClient) IsConfigured() bool {
 // SendEmail sends an email using SMTP.
 func (c *EmailClient) SendEmail(req EmailRequest) error {
 	if !c.IsConfigured() {
-		// Log warning but don't fail (for development)
-		fmt.Println("[Email] SMTP not configured, skipping email send")
-		return nil
+		return errors.New("SMTP is not configured")
 	}
 
 	if len(req.To) == 0 {
@@ -61,7 +60,7 @@ func (c *EmailClient) SendEmail(req EmailRequest) error {
 
 // SendResetPasswordEmail sends a reset password email.
 func (c *EmailClient) SendResetPasswordEmail(to, token, resetURL string) error {
-	appName := helpers.GetEnv("APP_NAME", "Our Application")
+	appName := helpers.GetEnv("APP_NAME", "HadirYuk")
 	
 	body := templates.ResetPasswordEmail(token, resetURL, appName)
 
@@ -85,10 +84,11 @@ func (c *EmailClient) send(to, message string) error {
 		c.config.Host,
 	)
 
+	_, from := parseFromAddress(c.config.From) // the envelope takes the bare address, without a name
 	return smtp.SendMail(
 		addr,
 		auth,
-		c.config.From,
+		from,
 		[]string{to},
 		[]byte(message),
 	)
