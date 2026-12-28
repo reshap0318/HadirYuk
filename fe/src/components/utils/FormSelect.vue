@@ -10,7 +10,7 @@ const props = withDefaults(defineProps<FormSelectProps>(), {
   name: '',
   label: '',
   options: () => [],
-  placeholder: 'Select...',
+  placeholder: 'Pilih...',
   validation: undefined,
   searchable: false,
   mode: 'single',
@@ -52,6 +52,7 @@ const internalValue = computed({
       :closable="props.closable"
       :disabled="props.disabled"
       :loading="props.loading"
+      :aria="{ 'aria-label': props.label || props.placeholder }"
       :caret="true"
       :append-to-body="true"
       :value-prop="'value'"

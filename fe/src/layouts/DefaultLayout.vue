@@ -25,13 +25,13 @@ import type { IMenuItem } from '@/components/layouts/SidebarMenu.vue'
 const { hasAnyPermission } = usePermission()
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
-const appName = import.meta.env.VITE_APP_NAME || 'Admin'
+const appName = import.meta.env.VITE_APP_NAME || 'HadirYuk'
 
 const allMenuItems: IMenuItem[] = [
   { icon: PhHouse, label: 'Dashboard', to: '/' },
   { icon: PhGauge, label: 'Dashboard HR', to: '/dashboard/hr', permissions: ['dashboard.view-hr'] },
-  { isTitle: true, label: 'Management' },
-  { icon: PhUsers, label: 'Users', to: '/users', permissions: ['user.index'] },
+  { isTitle: true, label: 'Manajemen' },
+  { icon: PhUsers, label: 'Pengguna', to: '/users', permissions: ['user.index'] },
   {
     icon: PhShieldCheck,
     label: 'UAM',
@@ -42,7 +42,7 @@ const allMenuItems: IMenuItem[] = [
     ],
   },
   { isTitle: true, label: 'Data Master' },
-  { icon: PhClock, label: 'Shifts', to: '/master/shifts', permissions: ['shift.index'] },
+  { icon: PhClock, label: 'Shift', to: '/master/shifts', permissions: ['shift.index'] },
   {
     icon: PhMapPin,
     label: 'Lokasi Kantor',
@@ -146,7 +146,8 @@ const toggleSidebar = () => {
       </TopBar>
 
       <!-- Page Content -->
-      <main class="p-4">
+      <!-- room below so the floating chat button never covers the last row -->
+      <main class="p-4 pb-24">
         <router-view />
       </main>
     </div>

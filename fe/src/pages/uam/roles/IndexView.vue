@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { UiCard, UiButton, UiPagination, UiEmptyState, UiSkeleton } from '@/components/utils'
+import {
+  UiCard,
+  UiButton,
+  UiPagination,
+  UiEmptyState,
+  UiSkeleton,
+  UiBadge,
+} from '@/components/utils'
 import FormModal from './FormModal.vue'
 import { usePermission } from '@/composables/usePermission.ts'
 import { ref, onMounted } from 'vue'
@@ -56,9 +63,9 @@ onMounted(() => {
 <template>
   <div class="mx-auto md:mx-4">
     <!-- Header Section -->
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-3xl font-bold text-gray-900">Roles</h1>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Roles</h1>
         <p class="hidden sm:block text-sm text-gray-600 mt-1">Kelola daftar role dalam sistem.</p>
       </div>
       <UiButton v-permission="['role.create']" size="sm" @click="openCreate">
@@ -70,10 +77,7 @@ onMounted(() => {
     </div>
 
     <!-- Loading State -->
-    <div
-      v-if="roleStore.loading.Index"
-      class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
-    >
+    <div v-if="roleStore.loading.Index" class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       <UiSkeleton
         v-for="i in roleStore.indexData.pagination.page_size"
         :key="i"
@@ -91,7 +95,7 @@ onMounted(() => {
       title="Belum ada Role"
       description="Silakan buat role baru untuk mulai mengatur hak akses sistem."
     >
-      <UiButton v-permission="['role.create']" size="lg" @click="openCreate">
+      <UiButton v-permission="['role.create']" @click="openCreate">
         <template #icon>
           <PhPlus class="w-5 h-5" />
         </template>
@@ -101,14 +105,14 @@ onMounted(() => {
 
     <!-- Data List -->
     <template v-else>
-      <div class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+      <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <UiCard
           v-for="(role, index) in roleStore.indexData.items"
           :key="role.id"
           :classes="{
-            wrapper: 'group hover:shadow-md transition-shadow h-full',
+            wrapper: 'h-full',
             card: 'h-full flex flex-col',
-            body: 'flex flex-col flex-1 p-6',
+            body: 'flex flex-col flex-1',
           }"
         >
           <!-- Top: Avatar + Name + Actions -->
@@ -121,16 +125,15 @@ onMounted(() => {
             >
               {{ getInitials(role.name) }}
             </div>
-            <h3 class="text-lg font-semibold text-gray-900 truncate min-w-0 flex-1">
+            <h3 class="text-base font-semibold text-gray-900 truncate min-w-0 flex-1">
               {{ role.name }}
             </h3>
-            <div
-              class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300 shrink-0"
-            >
+            <div class="flex items-center gap-1 shrink-0">
               <button
                 v-permission="['role.update']"
                 class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
                 title="Edit"
+                aria-label="Edit"
                 @click="openEdit(role)"
               >
                 <PhPencil class="w-5 h-5" />
@@ -139,6 +142,7 @@ onMounted(() => {
                 v-permission="['role.delete']"
                 class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
                 title="Hapus"
+                aria-label="Hapus"
                 :disabled="roleStore.loading.Delete"
                 @click="handleDelete(role.id)"
               >
@@ -148,31 +152,24 @@ onMounted(() => {
           </div>
 
           <!-- Description -->
-          <p class="mt-2 text-sm text-gray-600 line-clamp-2">
+          <p class="mt-3 text-sm text-gray-600 line-clamp-2">
             {{ role.description }}
           </p>
 
           <!-- Permissions badges (pushed to bottom) -->
           <div v-if="role.permissions?.length" class="mt-auto pt-3 flex flex-wrap gap-1.5">
-            <span
-              v-for="perm in role.permissions.slice(0, 5)"
-              :key="perm.id"
-              class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700"
-            >
+            <UiBadge v-for="perm in role.permissions.slice(0, 5)" :key="perm.id" color="neutral">
               {{ perm.name }}
-            </span>
-            <span
-              v-if="role.permissions.length > 5"
-              class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500"
-            >
+            </UiBadge>
+            <UiBadge v-if="role.permissions.length > 5" color="neutral" outline>
               +{{ role.permissions.length - 5 }} lainnya
-            </span>
+            </UiBadge>
           </div>
         </UiCard>
       </div>
 
       <!-- Pagination -->
-      <div class="mt-8 flex justify-center">
+      <div class="mt-6 flex justify-center">
         <UiPagination
           :page="roleStore.indexData.pagination.page"
           :total-pages="roleStore.indexData.pagination.total_pages"

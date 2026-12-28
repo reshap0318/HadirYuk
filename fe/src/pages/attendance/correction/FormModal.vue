@@ -6,7 +6,7 @@ import { ref, computed } from 'vue'
 import { useAttendanceStore } from '@/stores/attendance'
 import type { IAttendanceHistoryItem } from '@/stores/attendance'
 import useVuelidate from '@vuelidate/core'
-import { required, minLength } from '@vuelidate/validators'
+import { required, minLength } from '@/helpers/validators'
 
 const attendanceStore = useAttendanceStore()
 const formError = useFormError()
@@ -83,9 +83,9 @@ defineExpose({ show })
 <template>
   <UiModal v-model="modalVisible" title="Koreksi Absensi" size="md">
     <form class="space-y-4" @submit.prevent="handleSubmit">
-      <div v-if="selectedItem" class="p-3 bg-gray-50 rounded-lg text-sm">
-        <p>
-          <strong>Tanggal:</strong>
+      <div v-if="selectedItem">
+        <p class="font-semibold text-gray-900">{{ selectedItem.user_name }}</p>
+        <p class="mt-0.5 text-sm text-gray-600">
           {{
             new Date(selectedItem.date).toLocaleDateString('id-ID', {
               weekday: 'long',
@@ -94,29 +94,31 @@ defineExpose({ show })
               year: 'numeric',
             })
           }}
+          · Shift {{ selectedItem.shift_name || '-' }}
         </p>
-        <p><strong>Karyawan:</strong> {{ selectedItem.user_name }}</p>
-        <p><strong>Shift:</strong> {{ selectedItem.shift_name || '-' }}</p>
       </div>
 
       <FormInput
         v-model="form.time_in"
         name="time_in"
-        label="Check-in Time"
+        label="Waktu check-in"
         type="datetime-local"
         :validation="v$.time_in"
       />
       <FormInput
         v-model="form.time_out"
         name="time_out"
-        label="Check-out Time"
+        label="Waktu check-out"
         type="datetime-local"
         :validation="v$.time_out"
       />
 
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Alasan Koreksi</label>
+        <label for="correction_reason" class="mb-1 block text-sm font-medium text-gray-700">
+          Alasan koreksi
+        </label>
         <textarea
+          id="correction_reason"
           v-model="form.correction_reason"
           rows="3"
           class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -129,7 +131,9 @@ defineExpose({ show })
       </div>
 
       <div class="flex justify-end gap-2 pt-4">
-        <UiButton type="button" outline @click="modalVisible = false">Batal</UiButton>
+        <UiButton type="button" outline variant="secondary" @click="modalVisible = false"
+          >Batal</UiButton
+        >
         <UiButton type="submit" :loading="attendanceStore.loading.Form">Simpan Koreksi</UiButton>
       </div>
     </form>

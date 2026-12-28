@@ -6,6 +6,7 @@ import {
   FormPassword,
   FormAvatar,
   FormError,
+  UiBadge,
 } from '@/components/utils'
 
 import { ref, onMounted } from 'vue'
@@ -17,7 +18,6 @@ import {
   PhCalendar,
   PhPencilSimple,
   PhLock,
-  PhUploadSimple,
   PhPhone,
   PhBuildingOffice,
   PhBriefcase,
@@ -132,14 +132,12 @@ function openFacePhotoModal() {
       <!-- Banner -->
       <div class="relative">
         <!-- Gradient Banner -->
-        <div
-          class="h-48 sm:h-56 bg-linear-to-r from-blue-600 via-violet-600 to-purple-600 rounded-b-2xl"
-        />
+        <div class="h-32 rounded-xl bg-linear-to-r from-blue-600 to-blue-500" />
 
         <!-- Profile Content -->
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 -mt-20">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 -mt-12">
           <!-- Avatar & Name Card -->
-          <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
+          <div class="mb-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
             <div class="flex flex-col sm:flex-row items-start sm:items-end gap-4">
               <!-- Avatar -->
               <div class="relative -mt-16">
@@ -151,7 +149,7 @@ function openFacePhotoModal() {
                 </div>
                 <div
                   v-else
-                  class="w-28 h-28 rounded-full border-4 border-white shadow-md bg-linear-to-br from-blue-500 to-violet-500 flex items-center justify-center"
+                  class="w-28 h-28 rounded-full border-4 border-white shadow-md bg-linear-to-br from-blue-500 to-blue-700 flex items-center justify-center"
                 >
                   <span class="text-3xl font-bold text-white">
                     {{ getInitials(profileStore.profile.name) }}
@@ -177,7 +175,7 @@ function openFacePhotoModal() {
                 :leading-icon="PhPencilSimple"
                 @click="openEditModal"
               >
-                Edit Profile
+                Edit Profil
               </UiButton>
             </div>
 
@@ -187,28 +185,24 @@ function openFacePhotoModal() {
               class="mt-4 pt-4 border-t border-gray-100"
             >
               <div class="flex flex-wrap gap-2">
-                <span
-                  v-for="role in profileStore.profile.roles"
-                  :key="role.id"
-                  class="inline-flex items-center rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 ring-1 ring-inset ring-blue-100"
-                >
+                <UiBadge v-for="role in profileStore.profile.roles" :key="role.id" size="lg">
                   {{ role.name }}
-                </span>
+                </UiBadge>
               </div>
             </div>
           </div>
 
           <!-- Info Cards Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-6 gap-4 mb-6">
+          <div class="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <!-- Phone -->
-            <div class="col-span-2 bg-white rounded-xl shadow p-5">
+            <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
               <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center">
                   <PhPhone class="w-5 h-5 text-blue-500" />
                 </div>
                 <div>
-                  <p class="text-xs text-gray-500 uppercase tracking-wide">Telepon</p>
-                  <p class="text-sm font-semibold text-gray-900">
+                  <p class="text-xs text-gray-500">Telepon</p>
+                  <p class="text-sm font-medium text-gray-900">
                     {{ profileStore.profile.phone || '-' }}
                   </p>
                 </div>
@@ -216,14 +210,14 @@ function openFacePhotoModal() {
             </div>
 
             <!-- Department -->
-            <div class="col-span-2 bg-white rounded-xl shadow p-5">
+            <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
               <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-lg bg-emerald-50 flex items-center justify-center">
                   <PhBuildingOffice class="w-5 h-5 text-emerald-500" />
                 </div>
                 <div>
-                  <p class="text-xs text-gray-500 uppercase tracking-wide">Departemen</p>
-                  <p class="text-sm font-semibold text-gray-900">
+                  <p class="text-xs text-gray-500">Departemen</p>
+                  <p class="text-sm font-medium text-gray-900">
                     {{ profileStore.profile.department || '-' }}
                   </p>
                 </div>
@@ -231,14 +225,14 @@ function openFacePhotoModal() {
             </div>
 
             <!-- Position -->
-            <div class="col-span-2 bg-white rounded-xl shadow p-5">
+            <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
               <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center">
                   <PhBriefcase class="w-5 h-5 text-amber-500" />
                 </div>
                 <div>
-                  <p class="text-xs text-gray-500 uppercase tracking-wide">Jabatan</p>
-                  <p class="text-sm font-semibold text-gray-900">
+                  <p class="text-xs text-gray-500">Jabatan</p>
+                  <p class="text-sm font-medium text-gray-900">
                     {{ profileStore.profile.position || '-' }}
                   </p>
                 </div>
@@ -246,14 +240,14 @@ function openFacePhotoModal() {
             </div>
 
             <!-- Member Since -->
-            <div class="col-span-2 bg-white rounded-xl shadow p-5">
+            <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
               <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-lg bg-violet-50 flex items-center justify-center">
                   <PhCalendar class="w-5 h-5 text-violet-500" />
                 </div>
                 <div>
-                  <p class="text-xs text-gray-500 uppercase tracking-wide">Bergabung</p>
-                  <p class="text-sm font-semibold text-gray-900">
+                  <p class="text-xs text-gray-500">Bergabung</p>
+                  <p class="text-sm font-medium text-gray-900">
                     {{ formatDate(profileStore.profile.created_at) }}
                   </p>
                 </div>
@@ -261,15 +255,15 @@ function openFacePhotoModal() {
             </div>
 
             <!-- Change Password Card -->
-            <div class="col-span-2 bg-white rounded-xl shadow p-5">
-              <div class="flex items-center justify-between">
+            <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+              <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                   <div class="w-10 h-10 rounded-lg bg-rose-50 flex items-center justify-center">
                     <PhLock class="w-5 h-5 text-rose-500" />
                   </div>
                   <div>
-                    <p class="text-xs text-gray-500 uppercase tracking-wide">Password</p>
-                    <p class="text-sm font-semibold text-gray-900">Ubah password</p>
+                    <p class="text-xs text-gray-500">Password</p>
+                    <p class="text-sm font-medium text-gray-900">••••••••</p>
                   </div>
                 </div>
                 <UiButton variant="secondary" size="sm" @click="openPasswordModal"> Ubah </UiButton>
@@ -278,7 +272,7 @@ function openFacePhotoModal() {
 
             <!-- Face Photo Preview (read-only) -->
             <div
-              class="col-span-2 bg-white rounded-xl shadow p-5 cursor-pointer hover:shadow-md transition-shadow"
+              class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm cursor-pointer hover:shadow-md transition-shadow"
               @click="openFacePhotoModal"
             >
               <div class="flex items-center gap-3">
@@ -286,8 +280,8 @@ function openFacePhotoModal() {
                   <PhIdentificationBadge class="w-5 h-5 text-indigo-500" />
                 </div>
                 <div class="min-w-0 flex-1">
-                  <p class="text-xs text-gray-500 uppercase tracking-wide">Foto Wajah</p>
-                  <p class="text-sm font-semibold text-gray-900">
+                  <p class="text-xs text-gray-500">Foto Wajah</p>
+                  <p class="text-sm font-medium text-gray-900">
                     {{ profileStore.profile.face_photo ? 'Sudah terdaftar' : 'Belum terdaftar' }}
                   </p>
                 </div>
@@ -298,29 +292,29 @@ function openFacePhotoModal() {
           <!-- Permissions Card -->
           <div
             v-if="profileStore.profile.permissions.length"
-            class="bg-white rounded-xl shadow p-5"
+            class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm"
           >
             <h3 class="text-sm font-semibold text-gray-900 mb-3">Permissions</h3>
             <div class="flex flex-wrap gap-2">
-              <span
+              <UiBadge
                 v-for="perm in profileStore.profile.permissions"
                 :key="perm.id"
-                class="inline-flex items-center rounded-md bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-200"
+                color="neutral"
               >
                 {{ perm.name }}
-              </span>
+              </UiBadge>
             </div>
           </div>
         </div>
       </div>
     </template>
 
-    <!-- Edit Profile Modal -->
-    <UiModal v-model="showEditModal" title="Edit Profile" size="lg" :persistent="true">
+    <!-- Edit Profil Modal -->
+    <UiModal v-model="showEditModal" title="Edit Profil" size="lg" :persistent="true">
       <div class="space-y-5">
         <!-- Avatar Upload -->
         <div>
-          <label class="mb-2 block text-sm font-medium text-gray-700">Foto Profile</label>
+          <label class="mb-2 block text-sm font-medium text-gray-700">Foto Profil</label>
           <FormAvatar
             v-model="profileStore.form.avatar"
             :current-avatar="profileStore.profile?.avatar"
@@ -363,7 +357,7 @@ function openFacePhotoModal() {
             v-model="profileStore.form.department"
             name="department"
             label="Departemen"
-            placeholder="e.g. Engineering"
+            placeholder="Contoh: Engineering"
             :prefix-icon="PhBuildingOffice"
           />
 
@@ -371,7 +365,7 @@ function openFacePhotoModal() {
             v-model="profileStore.form.position"
             name="position"
             label="Jabatan"
-            placeholder="e.g. Software Engineer"
+            placeholder="Contoh: Software Engineer"
             :prefix-icon="PhBriefcase"
           />
         </div>
@@ -382,7 +376,6 @@ function openFacePhotoModal() {
         <UiButton
           variant="primary"
           :loading="profileStore.loading.Update"
-          :leading-icon="PhUploadSimple"
           @click="handleUpdateProfile"
         >
           Simpan

@@ -4,7 +4,7 @@ import { ref, computed } from 'vue'
 import { useQrcodeStore } from '@/stores/qrcode'
 import { useLocationStore } from '@/stores/location'
 import useVuelidate from '@vuelidate/core'
-import { required, helpers } from '@vuelidate/validators'
+import { required, helpers } from '@/helpers/validators'
 
 const qrcodeStore = useQrcodeStore()
 const locationStore = useLocationStore()
@@ -69,12 +69,13 @@ defineExpose({ show })
 </script>
 
 <template>
-  <UiModal v-model="isVisible" title="Generate QR Code" size="md" @close="handleClose">
+  <UiModal v-model="isVisible" title="Buat QR Code" size="md" @close="handleClose">
     <form @submit.prevent="handleSubmit">
       <div class="space-y-4">
         <FormSelect
           v-model="form.office"
           label="Kantor"
+          placeholder="Pilih kantor..."
           :options="
             locationStore.indexData.items.map((loc) => ({
               label: loc.name,
@@ -88,27 +89,27 @@ defineExpose({ show })
           <FormInput
             v-model="form.end_date"
             name="end_date"
-            label="Tanggal Berakhir"
+            label="Berlaku sampai"
             type="date"
             :validation="v$.end_date"
           />
           <FormInput
             v-model="form.end_time"
             name="end_time"
-            label="Jam Berakhir"
+            label="Jam"
             type="time"
             :validation="v$.end_time"
           />
         </div>
 
-        <div class="text-xs text-gray-500 bg-blue-50 p-3 rounded-lg">
-          <p>QR code akan expired pada tanggal dan jam yang ditentukan.</p>
-        </div>
+        <p class="text-xs text-gray-500">
+          Sesudah waktu ini, QR code tidak bisa dipakai lagi untuk absen.
+        </p>
       </div>
 
       <div class="mt-6 flex justify-end gap-3">
-        <UiButton type="button" variant="secondary" @click="handleClose">Batal</UiButton>
-        <UiButton type="submit" :loading="qrcodeStore.loading.Generate">Generate</UiButton>
+        <UiButton type="button" outline variant="secondary" @click="handleClose">Batal</UiButton>
+        <UiButton type="submit" :loading="qrcodeStore.loading.Generate">Buat</UiButton>
       </div>
     </form>
   </UiModal>

@@ -8,6 +8,7 @@ import type { IUser } from '@/stores/user'
 import type { TTableColumn } from '@/components/utils/types'
 import { PhDownload, PhCalendar, PhPencil, PhEye } from '@phosphor-icons/vue'
 import { getStatusBadge, getStatusOutBadge, getMethodLabel } from '@/helpers/attendance'
+import { isSameDay, formatDayMonth } from '@/helpers/date'
 import FormModal from '@/pages/attendance/correction/FormModal.vue'
 import DetailModal from '@/pages/attendance/history/DetailModal.vue'
 
@@ -47,10 +48,9 @@ const columns: TTableColumn[] = [
   { title: 'Shift', data: 'shift_name' },
   { title: 'Check-in', data: 'time_in' },
   { title: 'Check-out', data: 'time_out' },
-  { title: 'Metode', data: 'method' },
   { title: 'Durasi', data: 'duration' },
-  { title: 'Status', data: 'status' },
-  { title: 'Aksi', data: 'action', class: 'w-10' },
+  { title: 'Status', data: 'status', class: 'max-md:col-span-2' },
+  { title: 'Aksi', data: 'action', class: 'md:w-px' },
 ]
 
 function formatDate(dateString: string): string {
@@ -117,9 +117,9 @@ onMounted(async () => {
 <template>
   <div class="mx-auto md:mx-4">
     <!-- Header -->
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl sm:text-3xl font-bold text-gray-900">Laporan Absensi</h1>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Laporan Absensi</h1>
         <p class="hidden sm:block text-sm text-gray-600 mt-1">
           Laporan kehadiran seluruh karyawan.
         </p>
@@ -154,7 +154,7 @@ onMounted(async () => {
 
     <!-- Filters -->
     <UiCard v-if="showFilters" class="mb-6">
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal Mulai</label>
           <input
@@ -209,7 +209,7 @@ onMounted(async () => {
         </div>
         <div class="flex items-end gap-2">
           <UiButton size="sm" @click="applyFilters">Terapkan</UiButton>
-          <UiButton size="sm" outline @click="resetFilters">Reset</UiButton>
+          <UiButton size="sm" outline variant="secondary" @click="resetFilters">Reset</UiButton>
         </div>
       </div>
     </UiCard>
@@ -221,7 +221,7 @@ onMounted(async () => {
       :is-loading="attendanceStore.loading.Report"
     >
       <template #date="{ value }">
-        <span class="text-sm">{{ formatDate(value as string) }}</span>
+        <span>{{ formatDate(value as string) }}</span>
       </template>
 
       <template #user_name="{ value }">
@@ -229,30 +229,43 @@ onMounted(async () => {
       </template>
 
       <template #shift_name="{ value }">
-        <span class="text-sm">{{ value || '-' }}</span>
+        <span>{{ value || '-' }}</span>
       </template>
 
-      <template #time_in="{ value }">
-        <span class="text-sm">{{ value ? formatTime(value as string) : '-' }}</span>
+      <template #time_in="{ value, item }">
+        <template v-if="value">
+          <div class="font-medium tabular-nums">{{ formatTime(value as string) }}</div>
+          <div class="text-xs text-gray-500">
+            {{ getMethodLabel(item.method_in as string | undefined) }}
+          </div>
+        </template>
+        <span v-else class="text-gray-400">-</span>
       </template>
 
-      <template #time_out="{ value }">
-        <span class="text-sm">{{ value ? formatTime(value as string) : '-' }}</span>
-      </template>
-
-      <template #method="{ item }">
-        <div class="text-xs whitespace-nowrap">
-          <div>Masuk: {{ getMethodLabel(item.method_in as string | undefined) }}</div>
-          <div>Keluar: {{ getMethodLabel(item.method_out as string | undefined) }}</div>
-        </div>
+      <template #time_out="{ value, item }">
+        <template v-if="value">
+          <div class="font-medium tabular-nums">
+            {{ formatTime(value as string) }}
+            <span
+              v-if="!isSameDay(value as string, item.date as string)"
+              class="text-xs font-normal text-gray-500"
+            >
+              ({{ formatDayMonth(value as string) }})
+            </span>
+          </div>
+          <div class="text-xs text-gray-500">
+            {{ getMethodLabel(item.method_out as string | undefined) }}
+          </div>
+        </template>
+        <span v-else class="text-gray-400">-</span>
       </template>
 
       <template #duration="{ value }">
-        <span class="text-sm">{{ value || '-' }}</span>
+        <span>{{ value || '-' }}</span>
       </template>
 
       <template #status="{ value, item }">
-        <div class="flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
           <UiBadge :color="getStatusBadge(value as string).color">
             {{ getStatusBadge(value as string).label }}
           </UiBadge>
@@ -262,13 +275,13 @@ onMounted(async () => {
           >
             {{ getStatusOutBadge(item.status_out as string | undefined)!.label }}
           </UiBadge>
-          <span
+          <UiBadge
             v-if="item.correction_reason"
-            class="text-yellow-600 cursor-help"
-            :title="'Dikoreksi: ' + item.correction_reason"
+            color="neutral"
+            :title="'Alasan: ' + item.correction_reason"
           >
-            <PhPencil class="w-3.5 h-3.5" />
-          </span>
+            Dikoreksi
+          </UiBadge>
         </div>
       </template>
 
@@ -277,30 +290,35 @@ onMounted(async () => {
           <UiButton
             size="sm"
             outline
+            variant="secondary"
             title="Lihat Detail"
+            aria-label="Lihat Detail"
             @click="detailModalRef?.show(item as unknown as IAttendanceHistoryItem)"
           >
             <template #icon>
-              <PhEye class="w-3.5 h-3.5" />
+              <PhEye class="h-4 w-4" />
             </template>
           </UiButton>
           <UiButton
             v-permission="['attendance.correct']"
             size="sm"
             outline
+            variant="secondary"
             title="Koreksi Absensi"
+            aria-label="Koreksi Absensi"
             @click="correctionModal?.show(item as unknown as IAttendanceHistoryItem)"
           >
             <template #icon>
-              <PhPencil class="w-3.5 h-3.5" />
+              <PhPencil class="h-4 w-4" />
             </template>
           </UiButton>
         </div>
       </template>
 
       <template #empty>
-        <div class="py-8">
+        <div>
           <UiEmptyState
+            variant="compact"
             :icon="PhCalendar"
             title="Tidak ada data"
             description="Tidak ada data absensi untuk filter yang dipilih."

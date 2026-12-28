@@ -2,8 +2,8 @@ import Swal from 'sweetalert2'
 import type { SweetAlertOptions, SweetAlertResult } from 'sweetalert2'
 
 const defaultConfig: SweetAlertOptions = {
-  confirmButtonText: 'Confirm',
-  cancelButtonText: 'Cancel',
+  confirmButtonText: 'OK',
+  cancelButtonText: 'Batal',
   showCancelButton: false,
   reverseButtons: true,
   width: '32rem', // w-96
@@ -64,11 +64,11 @@ const warning = (title: string, text?: string): Promise<SweetAlertResult> => {
     title,
     text,
     showCancelButton: true,
-    confirmButtonText: 'Yes',
+    confirmButtonText: 'Ya',
     customClass: {
       ...defaultConfig.customClass,
       confirmButton:
-        'px-6 py-2.5 rounded-lg font-semibold transition-all hover:opacity-90 active:scale-95 bg-yellow-500 text-white',
+        'px-6 py-2.5 rounded-lg font-semibold transition-all hover:opacity-90 active:scale-95 bg-amber-600 text-white',
     },
   })
 }

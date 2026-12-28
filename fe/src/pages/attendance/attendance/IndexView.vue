@@ -87,11 +87,10 @@ const buttonText = computed(() => {
 
 const buttonColorClass = computed(() => {
   const action = attendanceStore.currentAction?.action
-  if (action === 'checkout')
-    return 'bg-orange-600 hover:bg-orange-700 text-white shadow-lg shadow-orange-200'
+  if (action === 'checkout') return 'bg-orange-600 hover:bg-orange-700 text-white'
   if (action === 'done') return 'bg-purple-600 text-white cursor-default'
   if (action === 'waiting') return 'bg-gray-400 text-white cursor-default'
-  return 'bg-green-600 hover:bg-green-700 text-white shadow-lg shadow-green-200'
+  return 'bg-green-600 hover:bg-green-700 text-white'
 })
 
 const isButtonDisabled = computed(() => {
@@ -286,8 +285,8 @@ watch(mode, (newMode) => {
 
 <template>
   <div class="mx-auto md:mx-4">
-    <div class="mb-3">
-      <h1 class="text-2xl font-bold text-gray-900">Absensi</h1>
+    <div class="mb-4">
+      <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Absensi</h1>
     </div>
 
     <!-- Mode Tabs -->
@@ -321,7 +320,7 @@ watch(mode, (newMode) => {
     <!-- Cross-day alert -->
     <div
       v-if="crossDaySession"
-      class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-3"
+      class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3"
     >
       <PhWarning class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
       <div>
@@ -346,7 +345,7 @@ watch(mode, (newMode) => {
       </div>
 
       <!-- Right Sidebar -->
-      <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-4">
         <!-- Action Button -->
         <ActionSection
           :button-text="buttonText"
@@ -381,8 +380,8 @@ watch(mode, (newMode) => {
         />
 
         <!-- Shift Carousel -->
-        <UiCard :classes="{ wrapper: '', body: 'p-3' }">
-          <h3 class="text-xs font-semibold text-gray-700 mb-2">Shift Hari Ini</h3>
+        <UiCard :padded="false" :classes="{ body: 'p-5' }">
+          <h3 class="mb-3 text-sm font-semibold text-gray-900">Shift Hari Ini</h3>
 
           <div v-if="attendanceStore.todaysShifts.length === 0" class="text-center py-3">
             <p class="text-xs text-gray-500">Tidak ada shift hari ini.</p>
@@ -392,13 +391,13 @@ watch(mode, (newMode) => {
 
           <!-- Total summary -->
           <div
-            v-if="attendanceStore.todaysShifts.length > 0"
-            class="mt-2 pt-2 border-t border-gray-200 flex items-center justify-between text-xs"
+            v-if="totalDurationToday !== '-' || activeSessionCount > 0"
+            class="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs"
           >
             <span class="text-gray-600">Total</span>
             <span class="font-bold text-gray-900">
               {{ totalDurationToday }}
-              <span v-if="activeSessionCount > 0" class="text-[10px] text-gray-500 font-normal">
+              <span v-if="activeSessionCount > 0" class="text-xs text-gray-500 font-normal">
                 ({{ activeSessionCount }} aktif)
               </span>
             </span>
@@ -411,8 +410,8 @@ watch(mode, (newMode) => {
     <div v-show="mode === 'qrcode'" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <!-- QR Scanner Section -->
       <div class="lg:col-span-2">
-        <UiCard :classes="{ wrapper: '', body: 'p-4' }">
-          <h3 class="text-sm font-semibold text-gray-700 mb-3">Scan QR Code</h3>
+        <UiCard :padded="false" :classes="{ body: 'p-5' }">
+          <h3 class="mb-3 text-sm font-semibold text-gray-900">Scan QR Code</h3>
           <QRScanner
             ref="qrScannerRef"
             :disabled="processingAction || isAllDone"
@@ -426,7 +425,7 @@ watch(mode, (newMode) => {
       </div>
 
       <!-- Right Sidebar -->
-      <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-4">
         <!-- Action Button (QR mode - no GPS validation, opens the scanner) -->
         <ActionSection
           :button-text="buttonText"
@@ -459,8 +458,8 @@ watch(mode, (newMode) => {
         <ClockCard :formatted-date="formattedDate" :formatted-time="formattedTime" />
 
         <!-- Shift Carousel -->
-        <UiCard :classes="{ wrapper: '', body: 'p-3' }">
-          <h3 class="text-xs font-semibold text-gray-700 mb-2">Shift Hari Ini</h3>
+        <UiCard :padded="false" :classes="{ body: 'p-5' }">
+          <h3 class="mb-3 text-sm font-semibold text-gray-900">Shift Hari Ini</h3>
 
           <div v-if="attendanceStore.todaysShifts.length === 0" class="text-center py-3">
             <p class="text-xs text-gray-500">Tidak ada shift hari ini.</p>
@@ -470,13 +469,13 @@ watch(mode, (newMode) => {
 
           <!-- Total summary -->
           <div
-            v-if="attendanceStore.todaysShifts.length > 0"
-            class="mt-2 pt-2 border-t border-gray-200 flex items-center justify-between text-xs"
+            v-if="totalDurationToday !== '-' || activeSessionCount > 0"
+            class="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs"
           >
             <span class="text-gray-600">Total</span>
             <span class="font-bold text-gray-900">
               {{ totalDurationToday }}
-              <span v-if="activeSessionCount > 0" class="text-[10px] text-gray-500 font-normal">
+              <span v-if="activeSessionCount > 0" class="text-xs text-gray-500 font-normal">
                 ({{ activeSessionCount }} aktif)
               </span>
             </span>

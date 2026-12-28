@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { UiCard, UiButton, UiPagination, UiEmptyState, UiSkeleton } from '@/components/utils'
+import {
+  UiCard,
+  UiButton,
+  UiPagination,
+  UiEmptyState,
+  UiSkeleton,
+  UiBadge,
+} from '@/components/utils'
 import FormModal from './FormModal.vue'
 import { ref, onMounted } from 'vue'
 import { useLocationStore } from '@/stores/location'
@@ -32,9 +39,9 @@ onMounted(() => {
 
 <template>
   <div class="mx-auto md:mx-4">
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-3xl font-bold text-gray-900">Lokasi Kantor</h1>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Lokasi Kantor</h1>
         <p class="hidden sm:block text-sm text-gray-600 mt-1">
           Kelola daftar lokasi kantor untuk absensi.
         </p>
@@ -47,10 +54,7 @@ onMounted(() => {
       </UiButton>
     </div>
 
-    <div
-      v-if="locationStore.loading.Index"
-      class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
-    >
+    <div v-if="locationStore.loading.Index" class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       <UiSkeleton
         v-for="i in locationStore.indexData.pagination.page_size"
         :key="i"
@@ -67,7 +71,7 @@ onMounted(() => {
       title="Belum ada Lokasi"
       description="Silakan tambahkan lokasi kantor untuk mulai mengatur area absensi."
     >
-      <UiButton size="lg" @click="openCreate">
+      <UiButton @click="openCreate">
         <template #icon>
           <PhPlus class="w-5 h-5" />
         </template>
@@ -76,14 +80,14 @@ onMounted(() => {
     </UiEmptyState>
 
     <template v-else>
-      <div class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+      <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <UiCard
           v-for="location in locationStore.indexData.items"
           :key="location.id"
           :classes="{
-            wrapper: 'group hover:shadow-md transition-shadow h-full',
+            wrapper: 'h-full',
             card: 'h-full flex flex-col',
-            body: 'flex flex-col flex-1 p-6',
+            body: 'flex flex-col flex-1',
           }"
         >
           <div class="flex items-center gap-3">
@@ -93,28 +97,18 @@ onMounted(() => {
               <PhMapPin class="w-5 h-5" />
             </div>
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2">
-                <h3 class="text-lg font-semibold text-gray-900 truncate">
-                  {{ location.name }}
-                </h3>
-                <span
-                  :class="[
-                    'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium shrink-0',
-                    location.is_active
-                      ? 'bg-green-100 text-green-700'
-                      : 'bg-gray-100 text-gray-500',
-                  ]"
-                >
-                  {{ location.is_active ? 'Aktif' : 'Nonaktif' }}
-                </span>
-              </div>
+              <h3 class="text-base font-semibold text-gray-900 truncate">
+                {{ location.name }}
+              </h3>
+              <UiBadge class="mt-1" :color="location.is_active ? 'success' : 'neutral'">
+                {{ location.is_active ? 'Aktif' : 'Nonaktif' }}
+              </UiBadge>
             </div>
-            <div
-              class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300 shrink-0"
-            >
+            <div class="flex items-center gap-1 shrink-0">
               <button
                 class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
                 title="Edit"
+                aria-label="Edit"
                 @click="openEdit(location)"
               >
                 <PhPencil class="w-5 h-5" />
@@ -122,6 +116,7 @@ onMounted(() => {
               <button
                 class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
                 title="Hapus"
+                aria-label="Hapus"
                 :disabled="locationStore.loading.Delete"
                 @click="handleDelete(location.id)"
               >
@@ -130,19 +125,18 @@ onMounted(() => {
             </div>
           </div>
 
-          <p class="mt-2 text-sm text-gray-600 line-clamp-2">
+          <p class="mt-4 text-sm text-gray-600 line-clamp-2">
             {{ location.address }}
           </p>
 
-          <div class="mt-auto pt-3 flex flex-wrap gap-3 text-xs text-gray-500">
-            <span>Radius: {{ location.radius_meters }}m</span>
-            <span>Lat: {{ location.latitude.toFixed(4) }}</span>
-            <span>Lng: {{ location.longitude.toFixed(4) }}</span>
+          <div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-3 text-xs text-gray-500">
+            <span>Radius {{ location.radius_meters }} m</span>
+            <span>{{ location.latitude.toFixed(4) }}, {{ location.longitude.toFixed(4) }}</span>
           </div>
         </UiCard>
       </div>
 
-      <div class="mt-8 flex justify-center">
+      <div class="mt-6 flex justify-center">
         <UiPagination
           :page="locationStore.indexData.pagination.page"
           :total-pages="locationStore.indexData.pagination.total_pages"

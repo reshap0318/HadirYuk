@@ -8,6 +8,8 @@
   --background-image-multiselect-spinner: url("data:image/svg+xml;utf8,<svg viewBox='0 0 512 512' fill='currentColor' xmlns='http://www.w3.org/2000/svg'><path d='M436.533 141.6c-12.632-15.549-35.32-17.925-50.87-5.293-15.549 12.633-17.924 35.32-5.292 50.87C410.64 224.288 426.667 268.423 426.667 313.25c0 98.718-80.378 179.096-179.096 179.096-98.718 0-179.095-80.378-179.095-179.096 0-98.718 80.377-179.096 179.095-179.096 33.197 0 65.5 8.948 93.63 25.86 16.924 10.163 38.65 4.673 48.813-12.25 10.163-16.923 4.674-38.65-12.25-48.813C332.964 71.954 290.75 60.154 247.57 60.154c-139.563 0-253.095 113.532-253.095 253.096S108.007 566.346 247.57 566.346t253.096-113.532c0-59.432-21.439-117.202-64.133-164.214z' transform='translate(-1 29)'/></svg>");
 
   /* Primary */
+  --color-primary: #2563eb;
+  --color-primary-foreground: #ffffff;
   --color-primary-50: #eff6ff;
   --color-primary-100: #dbeafe;
   --color-primary-200: #bfdbfe;
@@ -47,6 +49,7 @@
   --color-success-950: #052e16;
 
   /* Danger */
+  --color-danger: #dc2626;
   --color-danger-50: #fef2f2;
   --color-danger-100: #fee2e2;
   --color-danger-200: #fecaca;

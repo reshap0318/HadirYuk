@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 interface Props {
-  color?: 'primary' | 'danger' | 'info' | 'warning'
+  color?: 'primary' | 'success' | 'danger' | 'info' | 'warning' | 'neutral'
   size?: 'default' | 'sm' | 'lg'
   outline?: boolean
 }
@@ -14,28 +14,27 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const colorClasses = computed(() => {
-  const baseClasses = {
+  const classes = {
     primary: {
-      solid: 'bg-primary text-primary-foreground hover:bg-primary/80 focus:ring-primary',
-      outline: 'border border-primary text-primary hover:bg-primary/10 focus:ring-primary',
+      solid: 'bg-blue-100 text-blue-700',
+      outline: 'border border-blue-300 text-blue-700',
     },
-    danger: {
-      solid: 'bg-red-500 text-white hover:bg-red-500/80 focus:ring-red-500',
-      outline: 'border border-red-500 text-red-500 hover:bg-red-500/10 focus:ring-red-500',
+    success: {
+      solid: 'bg-green-100 text-green-700',
+      outline: 'border border-green-300 text-green-700',
     },
-    info: {
-      solid: 'bg-blue-500 text-white hover:bg-blue-500/80 focus:ring-blue-500',
-      outline: 'border border-blue-500 text-blue-500 hover:bg-blue-500/10 focus:ring-blue-500',
-    },
+    danger: { solid: 'bg-red-100 text-red-700', outline: 'border border-red-300 text-red-700' },
+    info: { solid: 'bg-sky-100 text-sky-700', outline: 'border border-sky-300 text-sky-700' },
     warning: {
-      solid: 'bg-yellow-500 text-white hover:bg-yellow-500/80 focus:ring-yellow-500',
-      outline:
-        'border border-yellow-500 text-yellow-500 hover:bg-yellow-500/10 focus:ring-yellow-500',
+      solid: 'bg-amber-100 text-amber-800',
+      outline: 'border border-amber-300 text-amber-800',
+    },
+    neutral: {
+      solid: 'bg-gray-100 text-gray-600',
+      outline: 'border border-gray-300 text-gray-600',
     },
   }
-
-  const style = props.outline ? 'outline' : 'solid'
-  return baseClasses[props.color][style]
+  return classes[props.color][props.outline ? 'outline' : 'solid']
 })
 
 const sizeClasses = computed(
@@ -51,7 +50,7 @@ const sizeClasses = computed(
 <template>
   <div
     :class="[
-      'inline-flex items-center rounded-full font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+      'inline-flex shrink-0 items-center gap-1 rounded-full font-medium whitespace-nowrap',
       colorClasses,
       sizeClasses,
     ]"

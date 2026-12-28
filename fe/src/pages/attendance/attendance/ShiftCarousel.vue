@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { UiBadge } from '@/components/utils'
 import type { ITodaysShift } from '@/stores/attendance'
 import { PhSun, PhMoon, PhTimer, PhCaretLeft, PhCaretRight } from '@phosphor-icons/vue'
 
@@ -19,11 +20,11 @@ function getShiftIcon(shift: ITodaysShift) {
   return PhMoon
 }
 
-function getShiftStatusColor(shift: ITodaysShift): string {
-  if (shift.status === 'completed') return 'text-purple-600 bg-purple-50'
-  if (shift.status === 'active') return 'text-orange-600 bg-orange-50'
-  if (shift.status === 'missed') return 'text-red-600 bg-red-50'
-  return 'text-gray-500 bg-gray-50'
+function getShiftStatusColor(shift: ITodaysShift): 'primary' | 'success' | 'danger' | 'neutral' {
+  if (shift.status === 'completed') return 'primary'
+  if (shift.status === 'active') return 'success'
+  if (shift.status === 'missed') return 'danger'
+  return 'neutral'
 }
 
 function getShiftStatusLabel(shift: ITodaysShift): string {
@@ -91,119 +92,99 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative">
-    <!-- Scroll buttons -->
-    <button
-      v-if="canScrollLeft"
-      class="absolute left-1 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 shadow-lg border border-gray-200 flex items-center justify-center hover:bg-white transition-colors"
-      @click="scroll('left')"
-    >
-      <PhCaretLeft class="w-4 h-4 text-gray-600" />
-    </button>
-    <button
-      v-if="canScrollRight"
-      class="absolute right-1 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 shadow-lg border border-gray-200 flex items-center justify-center hover:bg-white transition-colors"
-      @click="scroll('right')"
-    >
-      <PhCaretRight class="w-4 h-4 text-gray-600" />
-    </button>
-
+  <div>
     <!-- Scrollable container with snap -->
     <div
       ref="scrollContainer"
       class="flex overflow-x-auto scrollbar-hide snap-x snap-mandatory scroll-smooth"
     >
-      <div v-for="shift in shifts" :key="shift.id" class="shrink-0 w-full snap-center px-1">
-        <div
-          class="p-3 rounded-xl border border-gray-200 bg-white hover:shadow-md transition-shadow min-h-30"
-        >
-          <!-- Header -->
-          <div class="flex items-center justify-between mb-3">
-            <div class="flex items-center gap-2.5">
-              <div
-                class="w-10 h-10 rounded-xl flex items-center justify-center"
-                :style="{ backgroundColor: shift.color_code + '20' }"
+      <div v-for="shift in shifts" :key="shift.id" class="w-full shrink-0 snap-center">
+        <!-- Header -->
+        <div class="flex items-center gap-3">
+          <div
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+            :style="{ backgroundColor: shift.color_code + '20' }"
+          >
+            <component
+              :is="getShiftIcon(shift)"
+              class="h-5 w-5"
+              :style="{ color: shift.color_code }"
+            />
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-medium text-gray-900">{{ shift.name }}</p>
+            <p class="text-xs whitespace-nowrap text-gray-500 tabular-nums">
+              {{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}
+            </p>
+          </div>
+          <UiBadge :color="getShiftStatusColor(shift)">{{ getShiftStatusLabel(shift) }}</UiBadge>
+        </div>
+
+        <!-- Session details -->
+        <div v-if="shift.session" class="mt-3 space-y-2 border-t border-gray-100 pt-3">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="text-gray-500">Check-in</span>
+            <span class="flex items-center gap-1.5 font-medium text-gray-900">
+              <UiBadge
+                v-if="shift.session.status"
+                :color="shift.session.status === 'present' ? 'success' : 'warning'"
               >
-                <component
-                  :is="getShiftIcon(shift)"
-                  class="w-5 h-5"
-                  :style="{ color: shift.color_code }"
-                />
-              </div>
-              <div>
-                <p class="text-sm font-semibold text-gray-900">{{ shift.name }}</p>
-                <p class="text-xs text-gray-500">
-                  {{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}
-                </p>
-              </div>
-            </div>
-            <span
-              class="text-xs font-medium px-2.5 py-1 rounded-full"
-              :class="getShiftStatusColor(shift)"
-            >
-              {{ getShiftStatusLabel(shift) }}
+                {{ shift.session.status === 'present' ? 'Tepat Waktu' : 'Terlambat' }}
+              </UiBadge>
+              <span class="tabular-nums">{{ formatTimeOnly(shift.session.time_in || '') }}</span>
             </span>
           </div>
-
-          <!-- Session details -->
-          <div v-if="shift.session" class="pt-3 border-t border-gray-100 space-y-2">
-            <div class="flex items-center justify-between text-xs">
-              <span class="text-gray-500">Check-in</span>
-              <span class="font-semibold text-gray-900">
-                {{ formatTimeOnly(shift.session.time_in || '') }}
-                <span
-                  v-if="shift.session.status"
-                  class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px]"
-                  :class="
-                    shift.session.status === 'present'
-                      ? 'bg-green-100 text-green-700'
-                      : 'bg-red-100 text-red-700'
-                  "
-                >
-                  {{ shift.session.status === 'present' ? 'tepat waktu' : 'telat' }}
-                </span>
-              </span>
-            </div>
-            <div v-if="shift.session.time_out" class="flex items-center justify-between text-xs">
-              <span class="text-gray-500">Check-out</span>
-              <span class="font-semibold text-gray-900">
-                {{ formatTimeOnly(shift.session.time_out) }}
-              </span>
-            </div>
-            <div v-if="shift.session.duration" class="flex items-center justify-between text-xs">
-              <span class="text-gray-500">Durasi</span>
-              <span class="font-semibold text-gray-900">{{ shift.session.duration }}</span>
-            </div>
-
-            <!-- Overtime badge -->
-            <div
-              v-if="shift.session.overtime_minutes && shift.session.overtime_minutes > 0"
-              class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 border border-red-200 w-fit"
-            >
-              <PhTimer class="w-3.5 h-3.5 text-red-600" />
-              <span class="text-xs font-medium text-red-700">
-                Lembur +{{ formatDuration(shift.session.overtime_minutes) }}
-              </span>
-            </div>
+          <div v-if="shift.session.time_out" class="flex items-center justify-between text-xs">
+            <span class="text-gray-500">Check-out</span>
+            <span class="font-medium text-gray-900 tabular-nums">
+              {{ formatTimeOnly(shift.session.time_out) }}
+            </span>
+          </div>
+          <div v-if="shift.session.duration" class="flex items-center justify-between text-xs">
+            <span class="text-gray-500">Durasi</span>
+            <span class="font-medium text-gray-900">{{ shift.session.duration }}</span>
           </div>
 
-          <!-- Spacer for consistent height when no session -->
-          <div v-else class="pt-3 border-t border-gray-100">
-            <div class="h-1"></div>
-          </div>
+          <UiBadge
+            v-if="shift.session.overtime_minutes && shift.session.overtime_minutes > 0"
+            color="primary"
+          >
+            <PhTimer class="h-3.5 w-3.5" />
+            Lembur +{{ formatDuration(shift.session.overtime_minutes) }}
+          </UiBadge>
         </div>
       </div>
     </div>
 
-    <!-- Pagination dots -->
-    <div v-if="shifts.length > 1" class="flex items-center justify-center gap-1.5 mt-3">
+    <!-- Pagination -->
+    <div v-if="shifts.length > 1" class="mt-3 flex items-center justify-center gap-1.5">
       <button
-        v-for="(_, index) in shifts"
+        type="button"
+        class="mr-2 rounded-lg p-1.5 text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+        aria-label="Shift sebelumnya"
+        :disabled="!canScrollLeft"
+        @click="scroll('left')"
+      >
+        <PhCaretLeft class="h-4 w-4" />
+      </button>
+      <button
+        v-for="(shift, index) in shifts"
         :key="index"
+        type="button"
         class="h-1.5 rounded-full transition-all duration-200"
         :class="index === currentIndex ? 'w-6 bg-blue-600' : 'w-1.5 bg-gray-300 hover:bg-gray-400'"
+        :aria-label="`Tampilkan shift ${shift.name}`"
         @click="scrollToIndex(index)"
       />
+      <button
+        type="button"
+        class="ml-2 rounded-lg p-1.5 text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+        aria-label="Shift berikutnya"
+        :disabled="!canScrollRight"
+        @click="scroll('right')"
+      >
+        <PhCaretRight class="h-4 w-4" />
+      </button>
     </div>
   </div>
 </template>

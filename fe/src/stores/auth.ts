@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { get, post } from '@/plugins/axios'
 import storage from '@/helpers/storage'
 import type { IApiResponse } from '@/plugins/axios'
-import { required, email } from '@vuelidate/validators'
+import { required, email } from '@/helpers/validators'
 
 export interface ILoginPayload {
   email: string

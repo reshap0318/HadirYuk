@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { required, minLength, helpers } from '@vuelidate/validators'
+import { required, minLength, helpers } from '@/helpers/validators'
 import { useCrud } from '@/composables'
 
 export interface ILocation {

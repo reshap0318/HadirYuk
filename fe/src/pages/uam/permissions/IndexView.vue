@@ -32,9 +32,9 @@ onMounted(() => {
 <template>
   <div class="mx-auto md:mx-4">
     <!-- Header Section -->
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-3xl font-bold text-gray-900">Permissions</h1>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Permissions</h1>
         <p class="hidden sm:block text-sm text-gray-600 mt-1">
           Kelola daftar akses permission dalam sistem.
         </p>
@@ -69,7 +69,7 @@ onMounted(() => {
       title="Belum ada Permission"
       description="Silakan buat permission baru untuk mulai mengatur hak akses sistem."
     >
-      <UiButton size="lg" @click="openCreate">
+      <UiButton @click="openCreate">
         <template #icon>
           <PhPlus class="w-5 h-5" />
         </template>
@@ -79,27 +79,26 @@ onMounted(() => {
 
     <!-- No Search Results -->
     <!-- Data List -->
-    <div v-else class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+    <div v-else class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       <UiCard
         v-for="permission in permissionStore.indexData.items"
         :key="permission.id"
-        class="group hover:shadow-md transition-shadow"
+        :classes="{ wrapper: 'h-full', card: 'h-full' }"
       >
-        <div class="flex items-start justify-between">
-          <div>
-            <h3 class="text-lg font-semibold text-gray-900 mb-1">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h3 class="mb-1 text-base font-semibold break-words text-gray-900">
               {{ permission.name }}
             </h3>
             <p class="text-sm text-gray-600 line-clamp-2">
               {{ permission.description }}
             </p>
           </div>
-          <div
-            class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-          >
+          <div class="flex items-center gap-1 shrink-0">
             <button
               class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
               title="Edit"
+              aria-label="Edit"
               @click="openEdit(permission)"
             >
               <PhPencil class="w-5 h-5" />
@@ -107,6 +106,7 @@ onMounted(() => {
             <button
               class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
               title="Hapus"
+              aria-label="Hapus"
               :disabled="permissionStore.loading.Delete"
               @click="handleDelete(permission.id)"
             >
@@ -118,7 +118,7 @@ onMounted(() => {
     </div>
 
     <!-- Pagination -->
-    <div class="mt-8 flex justify-center">
+    <div class="mt-6 flex justify-center">
       <UiPagination
         :page="permissionStore.indexData.pagination.page"
         :total-pages="permissionStore.indexData.pagination.total_pages"

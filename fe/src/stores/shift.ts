@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
-import { required, minLength, helpers } from '@vuelidate/validators'
+import { required, minLength, helpers } from '@/helpers/validators'
 import { useCrud } from '@/composables'
 import { get, type IApiResponse } from '@/plugins/axios'
 

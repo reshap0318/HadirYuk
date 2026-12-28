@@ -62,7 +62,7 @@ defineExpose({ show, close })
           v-model="permissionStore.form.name"
           name="name"
           label="Nama Permission"
-          placeholder="e.g. users.index"
+          placeholder="Contoh: users.index"
           :validation="v$.name"
         />
 

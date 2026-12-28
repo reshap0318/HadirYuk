@@ -54,7 +54,7 @@ function closeFromBackdrop() {
         <div class="fixed inset-0 bg-black/50 transition-opacity" @click="closeFromBackdrop" />
 
         <!-- Modal Panel -->
-        <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+        <div class="flex min-h-full items-center justify-center p-4 text-center">
           <Transition
             enter-active-class="transition duration-200 ease-out"
             enter-from-class="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
@@ -66,7 +66,7 @@ function closeFromBackdrop() {
             <div
               v-if="props.modelValue"
               :class="[
-                'relative transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all sm:my-8 w-full',
+                'relative transform overflow-hidden rounded-xl bg-white text-left shadow-xl transition-all sm:my-4 w-full',
                 sizeClasses[props.size],
                 props.classes.container,
               ]"
@@ -74,7 +74,7 @@ function closeFromBackdrop() {
               <!-- Header -->
               <div
                 :class="[
-                  'flex items-center justify-between border-b border-gray-200 px-6 py-4',
+                  'flex items-center justify-between border-b border-gray-200 px-5 py-4 sm:px-6',
                   props.classes.header,
                 ]"
               >
@@ -83,7 +83,8 @@ function closeFromBackdrop() {
                 </slot>
                 <button
                   type="button"
-                  class="text-gray-400 hover:text-gray-500 transition-colors"
+                  aria-label="Tutup"
+                  class="-mr-2 rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
                   @click="close"
                 >
                   <PhX class="h-5 w-5" />
@@ -91,7 +92,7 @@ function closeFromBackdrop() {
               </div>
 
               <!-- Body -->
-              <div :class="['px-6 py-4', props.classes.body]">
+              <div :class="['px-5 py-5 sm:px-6', props.classes.body]">
                 <slot />
               </div>
 

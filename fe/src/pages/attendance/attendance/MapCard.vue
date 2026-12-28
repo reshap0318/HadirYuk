@@ -81,7 +81,7 @@ defineExpose({ initMap, updateUserMarker, showOfficeRadius, invalidateSize })
 </script>
 
 <template>
-  <UiCard :classes="{ body: 'p-2' }">
+  <UiCard :padded="false" :classes="{ body: 'p-2' }">
     <div
       ref="mapContainer"
       class="rounded-lg border border-gray-200 overflow-hidden z-0 h-64 sm:h-80 md:h-96 lg:h-142"
@@ -93,12 +93,7 @@ defineExpose({ initMap, updateUserMarker, showOfficeRadius, invalidateSize })
         Lat: {{ userLocation?.latitude.toFixed(6) ?? '-' }}, Lng:
         {{ userLocation?.longitude.toFixed(6) ?? '-' }}
       </span>
-      <UiButton
-        size="sm"
-        variant="primary"
-        class="w-full lg:w-auto bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200"
-        @click="handleGetLocation"
-      >
+      <UiButton size="sm" outline class="w-full lg:w-auto" @click="handleGetLocation">
         <template #icon>
           <PhNavigationArrow class="w-4 h-4" />
         </template>

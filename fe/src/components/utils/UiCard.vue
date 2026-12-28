@@ -15,14 +15,19 @@ defineSlots<{
 
 <template>
   <div :class="['w-full', props.classes.wrapper]">
-    <div :class="['overflow-hidden rounded-lg bg-white shadow-md', props.classes.card]">
+    <div
+      :class="[
+        'overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm',
+        props.classes.card,
+      ]"
+    >
       <!-- Header -->
       <div v-if="$slots.header" :class="[props.classes.header]">
         <slot name="header" />
       </div>
 
       <!-- Body -->
-      <div :class="[props.padded && 'p-6', props.classes.body]">
+      <div :class="[props.padded && 'p-5', props.classes.body]">
         <slot />
       </div>
 

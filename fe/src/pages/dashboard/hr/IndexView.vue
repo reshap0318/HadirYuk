@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, computed, ref } from 'vue'
 import { useDashboardStore } from '@/stores/dashboard'
-import { UiButton, UiSkeleton, UiEmptyState } from '@/components/utils'
+import { UiButton, UiSkeleton, UiEmptyState, UiCard, UiBadge } from '@/components/utils'
 import {
   PhUsers,
   PhSignIn,
@@ -30,57 +30,67 @@ function pct(value: number): string {
   return Math.round((value / attendanceTotal.value) * 100) + '%'
 }
 
-const highlightStats = computed(() => [
+const stats = computed(() => [
   {
     label: 'Hadir',
     value: hr.value?.present || 0,
-    pct: pct(hr.value?.present || 0),
-    color: 'bg-emerald-500',
-    textColor: 'text-white',
+    note: pct(hr.value?.present || 0) + ' dari total',
     icon: PhCheckCircle,
+    color: 'bg-emerald-100 text-emerald-600',
   },
   {
     label: 'Terlambat',
     value: hr.value?.late || 0,
-    pct: pct(hr.value?.late || 0),
-    color: 'bg-amber-500',
-    textColor: 'text-white',
+    note: pct(hr.value?.late || 0) + ' dari total',
     icon: PhClock,
+    color: 'bg-amber-100 text-amber-600',
   },
   {
     label: 'Tidak Hadir',
     value: hr.value?.absent || 0,
-    pct: pct(hr.value?.absent || 0),
-    color: 'bg-red-500',
-    textColor: 'text-white',
+    note: pct(hr.value?.absent || 0) + ' dari total',
     icon: PhXCircle,
+    color: 'bg-red-100 text-red-600',
   },
-])
-
-const secondaryStats = computed(() => [
   {
     label: 'Total Karyawan',
     value: hr.value?.total_employees || 0,
     icon: PhUsers,
-    color: 'text-slate-600',
-    bg: 'bg-slate-100',
+    color: 'bg-blue-100 text-blue-600',
   },
   {
     label: 'Belum Check-in',
     value: hr.value?.not_yet_check_in || 0,
     icon: PhQuestion,
-    color: 'text-slate-400',
-    bg: 'bg-slate-100',
+    color: 'bg-gray-100 text-gray-500',
   },
   {
     label: 'Total Lembur',
     value: hr.value?.total_overtime || 0,
-    suffix: 'm',
+    suffix: 'menit',
     icon: PhClockCountdown,
-    color: 'text-orange-500',
-    bg: 'bg-orange-100',
+    color: 'bg-purple-100 text-purple-600',
   },
 ])
+
+const formattedDate = computed(() => {
+  if (!hr.value?.date) return ''
+  return new Date(hr.value.date.slice(0, 10) + 'T00:00:00').toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+})
+
+// bar segments, in fixed status order
+function segments(dept: { present: number; late: number; absent: number }) {
+  return [
+    { value: dept.present, class: 'bg-emerald-500' },
+    { value: dept.late, class: 'bg-amber-500' },
+    { value: dept.absent, class: 'bg-red-500' },
+  ].filter((s) => s.value > 0)
+}
 
 function relativeTime(dateStr: string): string {
   const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000)
@@ -130,24 +140,21 @@ function avatarColor(name: string): string {
 
 <template>
   <div class="mx-auto md:mx-4">
-    <div class="mb-6 flex items-end justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Dashboard HR</h1>
-        <p v-if="hr" class="text-sm text-gray-400 mt-0.5 flex items-center gap-1.5">
-          <PhUsers class="w-4 h-4" />
-          {{ hr.total_employees }} Karyawan &middot; {{ hr.date }}
-        </p>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">Dashboard HR</h1>
+        <p v-if="hr" class="mt-1 text-sm text-gray-600">{{ formattedDate }}</p>
       </div>
-      <div class="text-right shrink-0">
-        <p class="text-2xl sm:text-3xl font-bold text-blue-600 tabular-nums tracking-tight">
+      <div class="shrink-0 text-right">
+        <p class="text-2xl font-bold text-gray-900 tabular-nums">
           {{ now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) }}
         </p>
-        <p class="text-xs text-gray-400 mt-0.5">WIB</p>
+        <p class="text-xs text-gray-500">WIB</p>
       </div>
     </div>
 
     <div v-if="loading">
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+      <div class="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
         <UiSkeleton v-for="i in 6" :key="i" variant="rect" height="h-28" rounded />
       </div>
       <div class="grid gap-4 lg:grid-cols-2">
@@ -157,170 +164,75 @@ function avatarColor(name: string): string {
     </div>
 
     <template v-else-if="hr">
-      <!-- Stats Grid -->
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-        <!-- Highlighted Colored Cards -->
-        <div
-          v-for="stat in highlightStats"
+      <div class="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <UiCard
+          v-for="stat in stats"
           :key="stat.label"
-          class="rounded-2xl p-5 shadow-lg text-white flex flex-col justify-between"
-          :class="stat.color"
+          :padded="false"
+          :classes="{ card: 'h-full', body: 'p-5' }"
         >
-          <div class="flex justify-between items-start">
-            <div>
-              <p class="text-sm font-medium opacity-90">{{ stat.label }}</p>
-              <p class="text-3xl font-bold mt-1">{{ stat.value }}</p>
-              <p class="text-sm opacity-80 mt-0.5">{{ stat.pct }} dari total</p>
+          <div class="flex items-center gap-2">
+            <div
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+              :class="stat.color"
+            >
+              <component :is="stat.icon" class="h-4 w-4" />
             </div>
-            <div class="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center">
-              <component :is="stat.icon" class="w-6 h-6" />
-            </div>
+            <p class="text-xs text-gray-500">{{ stat.label }}</p>
           </div>
-        </div>
-
-        <!-- Secondary White Cards -->
-        <div
-          v-for="stat in secondaryStats"
-          :key="stat.label"
-          class="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 flex items-center gap-5"
-        >
-          <div
-            class="w-12 h-12 rounded-full flex items-center justify-center shrink-0"
-            :class="[stat.bg, stat.color]"
-          >
-            <component :is="stat.icon" class="w-6 h-6" />
-          </div>
-          <div>
-            <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide">
-              {{ stat.label }}
-            </p>
-            <p class="text-2xl font-bold text-gray-800">
-              {{ stat.value
-              }}<span v-if="stat.suffix" class="text-base font-normal text-gray-400 ml-0.5">{{
-                stat.suffix
-              }}</span>
-            </p>
-          </div>
-        </div>
+          <p class="mt-2 text-2xl font-bold whitespace-nowrap text-gray-900">
+            {{ stat.value }}
+            <span v-if="stat.suffix" class="text-sm font-medium text-gray-500">{{
+              stat.suffix
+            }}</span>
+          </p>
+          <p v-if="stat.note" class="text-xs text-gray-500">{{ stat.note }}</p>
+        </UiCard>
       </div>
 
-      <!-- Bottom 2-col -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- Department Stats with Donut Charts -->
-        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-          <div class="p-5 border-b border-gray-100">
-            <h2 class="text-sm font-semibold text-gray-900">Statistik per Departemen</h2>
-          </div>
+      <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <!-- Department Stats -->
+        <UiCard :padded="false">
+          <h2 class="border-b border-gray-100 p-5 text-sm font-semibold text-gray-900">
+            Statistik per Departemen
+          </h2>
 
-          <div v-if="hr.department_stats?.length" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4">
-            <div
-              v-for="dept in hr.department_stats"
-              :key="dept.department"
-              class="bg-gray-50 rounded-xl p-4 flex flex-col items-center text-center"
-            >
-              <PhUsers class="w-5 h-5 text-gray-400 mb-2" />
-              <h3 class="text-sm font-semibold text-gray-800">{{ dept.department }}</h3>
-              <p class="text-xs text-gray-400 mt-0.5">{{ dept.total_employees }} Karyawan</p>
-
-              <!-- Donut Chart -->
-              <svg class="w-16 h-16 mt-3" viewBox="0 0 64 64">
-                <circle cx="32" cy="32" r="24" fill="none" stroke="#e5e7eb" stroke-width="10" />
-                <g v-if="dept.present + dept.late + dept.absent > 0">
-                  <circle
-                    cx="32"
-                    cy="32"
-                    r="24"
-                    fill="none"
-                    stroke="#10b981"
-                    stroke-width="10"
-                    :stroke-dasharray="
-                      (dept.present / (dept.present + dept.late + dept.absent || 1)) * 150.8 +
-                      ' 150.8'
-                    "
-                    stroke-dashoffset="0"
-                    transform="rotate(-90 32 32)"
-                  />
-                  <circle
-                    v-if="dept.late"
-                    cx="32"
-                    cy="32"
-                    r="24"
-                    fill="none"
-                    stroke="#f59e0b"
-                    stroke-width="10"
-                    :stroke-dasharray="
-                      (dept.late / (dept.present + dept.late + dept.absent || 1)) * 150.8 + ' 150.8'
-                    "
-                    :stroke-dashoffset="
-                      -(dept.present / (dept.present + dept.late + dept.absent || 1)) * 150.8
-                    "
-                    transform="rotate(-90 32 32)"
-                  />
-                  <circle
-                    v-if="dept.absent"
-                    cx="32"
-                    cy="32"
-                    r="24"
-                    fill="none"
-                    stroke="#ef4444"
-                    stroke-width="10"
-                    :stroke-dasharray="
-                      (dept.absent / (dept.present + dept.late + dept.absent || 1)) * 150.8 +
-                      ' 150.8'
-                    "
-                    :stroke-dashoffset="
-                      -(
-                        (dept.present + dept.late) /
-                        (dept.present + dept.late + dept.absent || 1)
-                      ) * 150.8
-                    "
-                    transform="rotate(-90 32 32)"
-                  />
-                </g>
-                <text
-                  x="32"
-                  y="32"
-                  text-anchor="middle"
-                  dy="0.3em"
-                  class="text-xs font-bold"
-                  fill="#1f2937"
-                >
-                  {{ dept.total_employees }}
-                </text>
-              </svg>
-
-              <div class="flex flex-wrap gap-1.5 justify-center mt-2">
-                <span
-                  class="px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700"
-                  >{{ dept.present }} Hadir</span
-                >
-                <span
-                  v-if="dept.late"
-                  class="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700"
-                  >{{ dept.late }} Telat</span
-                >
-                <span
-                  v-if="dept.absent"
-                  class="px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700"
-                  >{{ dept.absent }} Absen</span
-                >
+          <div v-if="hr.department_stats?.length" class="divide-y divide-gray-100">
+            <div v-for="dept in hr.department_stats" :key="dept.department" class="p-5">
+              <div class="flex items-baseline justify-between gap-3">
+                <h3 class="min-w-0 truncate text-sm font-medium text-gray-900">
+                  {{ dept.department }}
+                </h3>
+                <p class="text-xs whitespace-nowrap text-gray-500">
+                  {{ dept.total_employees }} Karyawan
+                </p>
+              </div>
+              <div class="my-2 flex h-2 gap-0.5 overflow-hidden rounded-full bg-gray-100">
+                <div
+                  v-for="seg in segments(dept)"
+                  :key="seg.class"
+                  :class="seg.class"
+                  :style="{ flex: `${seg.value} 1 0%` }"
+                />
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <UiBadge color="success">{{ dept.present }} Hadir</UiBadge>
+                <UiBadge v-if="dept.late" color="warning">{{ dept.late }} Terlambat</UiBadge>
+                <UiBadge v-if="dept.absent" color="danger">{{ dept.absent }} Tidak Hadir</UiBadge>
               </div>
             </div>
           </div>
 
-          <div v-else class="p-8 text-center text-gray-400 text-sm">
-            <PhUsers class="w-6 h-6 mx-auto mb-1.5 opacity-50" />
-            Belum ada data departemen
-          </div>
-        </div>
+          <p v-else class="p-8 text-center text-sm text-gray-500">Belum ada data departemen</p>
+        </UiCard>
 
         <!-- Recent Activity -->
-        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-          <div class="p-5 border-b border-gray-100 flex justify-between items-center">
+        <UiCard :padded="false">
+          <div class="flex items-center justify-between border-b border-gray-100 p-5">
             <h2 class="text-sm font-semibold text-gray-900">Aktivitas Terbaru</h2>
             <div class="flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span class="text-xs text-gray-400">Live</span>
+              <span class="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+              <span class="text-xs text-gray-500">Live</span>
             </div>
           </div>
 
@@ -328,47 +240,44 @@ function avatarColor(name: string): string {
             <div
               v-for="activity in hr.recent_activity"
               :key="activity.id + activity.action"
-              class="p-4 flex items-center gap-3 hover:bg-gray-50 transition-colors"
+              class="flex items-center gap-3 px-5 py-3"
             >
               <div class="relative shrink-0">
                 <img
                   v-if="activity.avatar"
                   :src="activity.avatar"
                   :alt="activity.user_name"
-                  class="w-9 h-9 rounded-full object-cover"
+                  class="h-9 w-9 rounded-full object-cover"
                 />
                 <div
                   v-else
-                  class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold"
+                  class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold"
                   :class="avatarColor(activity.user_name)"
                 >
                   {{ getInitials(activity.user_name) }}
                 </div>
                 <div
-                  class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-white"
-                  :class="activity.action === 'checkin' ? 'bg-emerald-500' : 'bg-amber-500'"
+                  class="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full ring-2 ring-white"
+                  :class="activity.action === 'checkin' ? 'bg-emerald-500' : 'bg-blue-500'"
                 >
-                  <PhSignIn v-if="activity.action === 'checkin'" class="w-2.5 h-2.5 text-white" />
-                  <PhSignOut v-else class="w-2.5 h-2.5 text-white" />
+                  <PhSignIn v-if="activity.action === 'checkin'" class="h-2.5 w-2.5 text-white" />
+                  <PhSignOut v-else class="h-2.5 w-2.5 text-white" />
                 </div>
               </div>
-              <div class="flex-1 min-w-0">
-                <p class="text-sm text-gray-800">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm text-gray-900">
                   <span class="font-semibold">{{ activity.user_name }}</span>
                   {{ activity.action === 'checkin' ? 'check-in' : 'check-out' }}
                 </p>
-                <p class="text-xs text-gray-400">
+                <p class="text-xs text-gray-500">
                   {{ activity.shift_name }} &middot; {{ relativeTime(activity.time) }}
                 </p>
               </div>
             </div>
           </div>
 
-          <div v-else class="p-8 text-center text-gray-400 text-sm">
-            <PhClock class="w-6 h-6 mx-auto mb-1.5 opacity-50" />
-            Belum ada aktivitas hari ini
-          </div>
-        </div>
+          <p v-else class="p-8 text-center text-sm text-gray-500">Belum ada aktivitas hari ini</p>
+        </UiCard>
       </div>
     </template>
 

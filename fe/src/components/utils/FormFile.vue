@@ -9,7 +9,7 @@ import type { ValidationLike } from '@/helpers/vuelidate'
 const props = withDefaults(defineProps<FormFileProps>(), {
   name: '',
   label: '',
-  placeholder: 'Drag & drop files here or click to select',
+  placeholder: 'Tarik file ke sini atau klik untuk memilih',
   validation: undefined,
   accept: '*',
   multiple: false,

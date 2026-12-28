@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiCard } from '@/components/utils'
+import { UiCard, UiBadge } from '@/components/utils'
 import { PhCheckCircle, PhTimer } from '@phosphor-icons/vue'
 
 defineProps<{
@@ -15,54 +15,40 @@ defineProps<{
 </script>
 
 <template>
-  <UiCard
-    :classes="{
-      wrapper: '',
-      card: isAllDone
-        ? 'bg-gradient-to-r from-purple-600 to-purple-700 text-white'
-        : activeSession
-          ? 'bg-gradient-to-r from-orange-500 to-orange-600 text-white'
-          : 'bg-gray-50',
-      body: isAllDone || activeSession ? 'p-3 text-white' : 'p-3',
-    }"
-  >
+  <UiCard :padded="false" :classes="{ body: 'p-5' }">
     <!-- All done -->
     <div v-if="isAllDone" class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-        <PhCheckCircle class="w-4 h-4" />
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50">
+        <PhCheckCircle class="h-5 w-5 text-emerald-600" />
       </div>
-      <div class="flex-1 min-w-0">
-        <p class="text-[11px] opacity-80">Absensi Hari Ini</p>
-        <p class="text-sm font-bold">Selesai</p>
+      <div class="min-w-0 flex-1">
+        <p class="text-xs text-gray-500">Absensi Hari Ini</p>
+        <p class="text-sm font-medium text-gray-900">Selesai</p>
       </div>
       <div v-if="totalDurationToday !== '-'" class="text-right">
-        <p class="text-[11px] opacity-80">Total</p>
-        <p class="text-sm font-bold">{{ totalDurationToday }}</p>
+        <p class="text-xs text-gray-500">Total</p>
+        <p class="text-sm font-medium whitespace-nowrap text-gray-900">{{ totalDurationToday }}</p>
       </div>
     </div>
 
     <!-- Active session -->
     <div v-else-if="activeSessionInfo" class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-        <PhTimer class="w-4 h-4" />
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50">
+        <PhTimer class="h-5 w-5 text-amber-600" />
       </div>
-      <div class="flex-1 min-w-0">
-        <p class="text-[11px] opacity-80">Sedang Berjalan</p>
-        <p class="text-sm font-bold truncate">{{ activeSessionInfo.shiftName }}</p>
+      <div class="min-w-0 flex-1">
+        <p class="text-xs text-gray-500">Sedang Berjalan</p>
+        <p class="truncate text-sm font-medium text-gray-900">{{ activeSessionInfo.shiftName }}</p>
+        <UiBadge
+          class="mt-1"
+          :color="activeSessionInfo.status === 'present' ? 'success' : 'warning'"
+        >
+          {{ activeSessionInfo.status === 'present' ? 'Tepat Waktu' : 'Terlambat' }}
+        </UiBadge>
       </div>
-      <div class="text-right shrink-0">
-        <p class="text-[11px] opacity-80">Check-in</p>
-        <p class="text-sm font-bold">
-          <span
-            class="text-[10px] ml-1 px-1 py-0.5 rounded-full"
-            :class="
-              activeSessionInfo.status === 'present'
-                ? 'bg-green-200/30 text-green-100'
-                : 'bg-red-200/30 text-red-100'
-            "
-          >
-            {{ activeSessionInfo.status === 'present' ? 'tepat' : 'telat' }}
-          </span>
+      <div class="shrink-0 text-right">
+        <p class="text-xs text-gray-500">Check-in</p>
+        <p class="text-sm font-medium whitespace-nowrap text-gray-900 tabular-nums">
           {{ activeSessionInfo.checkInTime }}
         </p>
       </div>
@@ -70,12 +56,12 @@ defineProps<{
 
     <!-- No session yet -->
     <div v-else class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-lg bg-gray-200 flex items-center justify-center shrink-0">
-        <div class="w-2.5 h-2.5 rounded-full bg-gray-400"></div>
+      <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gray-100">
+        <div class="h-2.5 w-2.5 rounded-full bg-gray-400"></div>
       </div>
       <div>
-        <p class="text-[11px] text-gray-500">Status</p>
-        <p class="text-sm font-bold text-gray-700">Belum Check-in</p>
+        <p class="text-xs text-gray-500">Status</p>
+        <p class="text-sm font-medium text-gray-900">Belum Check-in</p>
       </div>
     </div>
   </UiCard>

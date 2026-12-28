@@ -9,6 +9,7 @@ export interface UiButtonProps {
   rounded?: 'none' | 'sm' | 'md' | 'lg' | 'full'
   fullWidth?: boolean
   loadingText?: string
+  leadingIcon?: unknown
 }
 
 // UiCard types

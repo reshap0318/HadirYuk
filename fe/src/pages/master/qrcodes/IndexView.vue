@@ -6,6 +6,7 @@ import {
   UiSkeleton,
   UiModal,
   QRCodeDisplay,
+  UiBadge,
 } from '@/components/utils'
 import GenerateModal from './GenerateModal.vue'
 import { ref, onMounted } from 'vue'
@@ -58,9 +59,9 @@ onMounted(() => {
 
 <template>
   <div class="mx-auto md:mx-4">
-    <div class="mb-6 flex items-center justify-between">
+    <div class="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-3xl font-bold text-gray-900">QR Code Absensi</h1>
+        <h1 class="text-xl font-bold sm:text-2xl text-gray-900">QR Code Absensi</h1>
         <p class="hidden sm:block text-sm text-gray-600 mt-1">
           Kelola QR code untuk check-in/check-out karyawan.
         </p>
@@ -69,14 +70,11 @@ onMounted(() => {
         <template #icon>
           <PhPlus class="w-4 h-4" />
         </template>
-        Generate QR Code
+        Buat QR Code
       </UiButton>
     </div>
 
-    <div
-      v-if="qrcodeStore.loading.Index"
-      class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
-    >
+    <div v-if="qrcodeStore.loading.Index" class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       <UiSkeleton v-for="i in 6" :key="i" variant="rect" width="w-full" height="h-48" rounded />
     </div>
 
@@ -84,25 +82,25 @@ onMounted(() => {
       v-else-if="qrcodeStore.items.length === 0"
       :icon="PhQrCode"
       title="Belum ada QR Code"
-      description="Silakan generate QR code untuk mulai mengatur check-in/check-out via QR."
+      description="Silakan buat QR code untuk mulai mengatur check-in/check-out via QR."
     >
-      <UiButton v-permission="['qrcode.generate']" size="lg" @click="openGenerate">
+      <UiButton v-permission="['qrcode.generate']" @click="openGenerate">
         <template #icon>
           <PhPlus class="w-5 h-5" />
         </template>
-        Generate QR Code Pertama
+        Buat QR Code Pertama
       </UiButton>
     </UiEmptyState>
 
     <template v-else>
-      <div class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+      <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <UiCard
           v-for="qr in qrcodeStore.items"
           :key="qr.id"
           :classes="{
-            wrapper: 'group hover:shadow-md transition-shadow h-full',
+            wrapper: 'h-full',
             card: 'h-full flex flex-col',
-            body: 'flex flex-col flex-1 p-6',
+            body: 'flex flex-col flex-1',
           }"
         >
           <div class="flex items-center justify-between gap-3">
@@ -113,27 +111,22 @@ onMounted(() => {
                 <PhQrCode class="w-5 h-5" />
               </div>
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                  <h3 class="text-lg font-semibold text-gray-900 truncate">
-                    {{ qr.office?.name || 'Office #' + qr.office_id }}
-                  </h3>
-                  <span
-                    :class="[
-                      'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium shrink-0',
-                      qr.is_active && !isExpired(qr.expires_at)
-                        ? 'bg-green-100 text-green-700'
-                        : 'bg-red-100 text-red-700',
-                    ]"
-                  >
-                    {{ qr.is_active && !isExpired(qr.expires_at) ? 'Aktif' : 'Nonaktif' }}
-                  </span>
-                </div>
+                <h3 class="text-base font-semibold text-gray-900 truncate">
+                  {{ qr.office?.name || 'Kantor #' + qr.office_id }}
+                </h3>
+                <UiBadge
+                  class="mt-1"
+                  :color="qr.is_active && !isExpired(qr.expires_at) ? 'success' : 'neutral'"
+                >
+                  {{ qr.is_active && !isExpired(qr.expires_at) ? 'Aktif' : 'Nonaktif' }}
+                </UiBadge>
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
               <button
                 class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
                 title="Lihat QR"
+                aria-label="Lihat QR"
                 @click="viewQR(qr)"
               >
                 <PhEye class="w-5 h-5" />
@@ -143,6 +136,7 @@ onMounted(() => {
                   v-permission="['qrcode.revoke']"
                   class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
                   title="Cabut"
+                  aria-label="Cabut"
                   :disabled="qrcodeStore.loading.Revoke"
                   @click="handleRevoke(qr)"
                 >
@@ -152,13 +146,20 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="mt-auto pt-3 flex items-center justify-between text-xs text-gray-500">
-            <span>Created: {{ formatDateTime(qr.created_at) }}</span>
-            <span>Expires: {{ formatDateTime(qr.expires_at) }}</span>
-          </div>
-          <span v-if="qr.revoked_at" class="block mt-1 text-xs text-red-600"
-            >Revoked: {{ formatDateTime(qr.revoked_at) }}</span
-          >
+          <dl class="mt-auto grid grid-cols-2 gap-4 pt-4 text-sm">
+            <div>
+              <dt class="text-xs text-gray-500">Dibuat</dt>
+              <dd class="text-gray-900">{{ formatDateTime(qr.created_at) }}</dd>
+            </div>
+            <div v-if="qr.revoked_at">
+              <dt class="text-xs text-gray-500">Dicabut</dt>
+              <dd class="text-red-600">{{ formatDateTime(qr.revoked_at) }}</dd>
+            </div>
+            <div v-else>
+              <dt class="text-xs text-gray-500">Berlaku sampai</dt>
+              <dd class="text-gray-900">{{ formatDateTime(qr.expires_at) }}</dd>
+            </div>
+          </dl>
         </UiCard>
       </div>
     </template>
@@ -170,7 +171,9 @@ onMounted(() => {
       <QRCodeDisplay :value="selectedQR.code_value" :size="240" />
       <p class="mt-4 text-sm font-semibold text-gray-800">{{ selectedQR.office?.name }}</p>
       <p class="mt-1 text-sm font-mono text-gray-600 break-all px-4">{{ selectedQR.code_value }}</p>
-      <p class="mt-2 text-xs text-gray-500">Expires: {{ formatDateTime(selectedQR.expires_at) }}</p>
+      <p class="mt-2 text-xs text-gray-500">
+        Berlaku sampai {{ formatDateTime(selectedQR.expires_at) }}
+      </p>
     </div>
   </UiModal>
 
