@@ -30,9 +30,10 @@ const isLoading = ref(false)
 const token = ref('')
 
 onMounted(() => {
-  const queryToken = route.query.token as string
-  if (queryToken) {
-    token.value = queryToken
+  // after the #, so that it is not sent to the server and logged there
+  const linkToken = new URLSearchParams(route.hash.slice(1)).get('token')
+  if (linkToken) {
+    token.value = linkToken
   } else {
     swal.error('Token tidak valid', 'Token reset password tidak ditemukan di URL.')
     router.push('/login')
@@ -51,6 +52,7 @@ async function handleResetPassword() {
   isLoading.value = true
   try {
     await authStore.resetPassword(token.value, formData.value.password)
+    await authStore.logout() // a login in this browser has ended with the reset
     swal.success('Berhasil', 'Kata sandi Anda telah berhasil diubah. Silakan login kembali.')
     router.push('/login')
   } catch (error: any) {

@@ -1,6 +1,7 @@
 package email
 
 import (
+	"errors"
 	"fmt"
 	"net/smtp"
 
@@ -34,9 +35,7 @@ func (c *EmailClient) IsConfigured() bool {
 // SendEmail sends an email using SMTP.
 func (c *EmailClient) SendEmail(req EmailRequest) error {
 	if !c.IsConfigured() {
-		// Log warning but don't fail (for development)
-		fmt.Println("[Email] SMTP not configured, skipping email send")
-		return nil
+		return errors.New("SMTP is not configured")
 	}
 
 	if len(req.To) == 0 {

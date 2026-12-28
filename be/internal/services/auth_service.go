@@ -367,7 +367,7 @@ func (s *Services) sendResetLink(email string) {
 		return
 	}
 
-	resetURL := helpers.GetEnv("APP_FE_URL", "http://localhost:3000") + "/reset-password?token=" + token
+	resetURL := helpers.GetEnv("APP_FE_URL", "http://localhost:3000") + "/reset-password#token=" + token
 	if err := s.EmailClient.SendResetPasswordEmail(user.Email, token, resetURL); err != nil {
 		s.Logger.LogEndWithError("AuthForgetPassword", "Failed to send reset email to %s: %v", user.Email, err)
 		return
@@ -376,37 +376,49 @@ func (s *Services) sendResetLink(email string) {
 }
 
 // AuthResetPassword sets a new password with the token of a reset link and ends all sessions of the user.
-func (s *Services) AuthResetPassword(ctx context.Context, token, newPassword string) error {
+func (s *Services) AuthResetPassword(ctx context.Context, token, newPassword, clientAddr string) error {
+	reset, err := s.repo.PasswordReset.FindUsable(helpers.HashToken(token))
+	if err != nil {
+		return resetError(err)
+	}
+	user, err := s.repo.User.FindByEmail(reset.Email)
+	if err != nil {
+		return resetError(err)
+	}
 	hashedPassword, err := helpers.HashString(newPassword)
 	if err != nil {
 		return err
 	}
 
-	return s.repo.TxManager.WithinTransaction(func(tx *gorm.DB) error {
-		reset, err := s.repo.PasswordReset.Use(tx, helpers.HashToken(token))
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return helpers.ErrTokenInvalid
-		}
-		if err != nil {
+	if err := s.repo.TxManager.WithinTransaction(func(tx *gorm.DB) error {
+		// The user row first, like every other password change; of two requests the second one fails here.
+		if err := s.repo.User.ReplacePassword(tx, user, hashedPassword); err != nil {
 			return err
 		}
+		if err := s.repo.PasswordReset.Use(tx, reset.ID); err != nil {
+			return err
+		}
+		return s.endAccess(tx, user)
+	}); err != nil {
+		return resetError(err)
+	}
 
-		user, err := s.repo.User.FindByEmail(reset.Email)
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return helpers.ErrTokenInvalid // deleted meanwhile
-		}
-		if err != nil {
-			return err
-		}
-		return s.setPassword(tx, user, hashedPassword)
-	})
+	// The owner of the mailbox: the wrong passwords from before must not block the new one.
+	addrKey := strings.ToLower(user.Email) + "|" + clientAddr
+	s.loginAddrLimiter.Clear(addrKey)
+	s.loginKnownAddrs.Allow(addrKey)
+	return nil
 }
 
-// setPassword stores a new password, and ends every session and open reset link of the user.
-func (s *Services) setPassword(tx *gorm.DB, user *models.User, hashedPassword string) error {
-	if _, err := s.repo.User.UpdateMap(tx, &models.User{ID: user.ID}, map[string]interface{}{"password": hashedPassword}); err != nil {
-		return err
+func resetError(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return helpers.ErrTokenInvalid
 	}
+	return err
+}
+
+// endAccess ends every session and open reset link of the user, after a password change.
+func (s *Services) endAccess(tx *gorm.DB, user *models.User) error {
 	if err := s.repo.PasswordReset.InvalidateByEmail(tx, user.Email); err != nil {
 		return err
 	}

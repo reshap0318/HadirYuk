@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -133,8 +134,14 @@ func (s *Services) ProfileChangePassword(ctx context.Context, userID uint, req d
 	}
 
 	if err := s.repo.TxManager.WithinTransaction(func(tx *gorm.DB) error {
-		return s.setPassword(tx, existing, hashedPassword)
+		if err := s.repo.User.ReplacePassword(tx, existing, hashedPassword); err != nil {
+			return err
+		}
+		return s.endAccess(tx, existing)
 	}); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			err = &helpers.FieldError{Field: "current_password", Message: "Password lama salah."} // changed meanwhile
+		}
 		s.Logger.LogEndWithError("ProfileChangePassword", "Failed to update password: %v", err)
 		return err
 	}

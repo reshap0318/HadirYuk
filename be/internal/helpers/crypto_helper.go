@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -31,6 +32,9 @@ const PasswordCost = bcrypt.DefaultCost
 // HashString hashes a string using bcrypt.
 func HashString(str string) (string, error) {
 	hashed, err := bcrypt.GenerateFromPassword([]byte(str), PasswordCost)
+	if errors.Is(err, bcrypt.ErrPasswordTooLong) {
+		return "", &CustomError{Message: "Password terlalu panjang, paling banyak 72 karakter."}
+	}
 	if err != nil {
 		return "", err
 	}

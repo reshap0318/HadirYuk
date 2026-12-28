@@ -5,7 +5,6 @@ import { required, email, minLength, helpers } from '@/helpers/validators'
 import { useFormError } from '@/composables/useFormError'
 import { uploadFile } from '@/helpers/upload'
 import swal from '@/plugins/swal'
-import storage from '@/helpers/storage'
 import { useAuthStore } from './auth'
 import type { IRole } from './role'
 import type { IPermission } from './permission'
@@ -132,7 +131,7 @@ export const useProfileStore = defineStore('profile', () => {
         form.phone = profile.value.phone ?? ''
         form.department = profile.value.department ?? ''
         form.position = profile.value.position ?? ''
-        authStore.user = {
+        authStore.setUser({
           id: profile.value.id,
           name: profile.value.name,
           email: profile.value.email,
@@ -140,8 +139,7 @@ export const useProfileStore = defineStore('profile', () => {
           created_at: profile.value.created_at,
           roles: authStore.user?.roles ?? [],
           permissions: authStore.user?.permissions ?? [],
-        }
-        storage.setItem('user', authStore.user)
+        })
       }
 
       form.password = ''

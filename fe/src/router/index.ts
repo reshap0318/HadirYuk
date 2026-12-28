@@ -20,7 +20,7 @@ const routes: RouteRecordRaw[] = [
     path: '/reset-password',
     name: 'ResetPassword',
     component: () => import('@/pages/auth/ResetPasswordView.vue'),
-    meta: { guest: true },
+    // not for guests only: the browser may still have a login of someone who forgot the password
   },
   {
     path: '/',

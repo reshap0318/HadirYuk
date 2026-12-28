@@ -45,7 +45,7 @@ type RegisterRequest struct {
 
 // ForgetPasswordRequest represents the forget password request payload.
 type ForgetPasswordRequest struct {
-	Email string `json:"email" validate:"required,email"`
+	Email string `json:"email" validate:"required,email,max=255"`
 }
 
 // ResetPasswordRequest represents the reset password request payload.

@@ -2,7 +2,6 @@ export { useAuthStore } from './auth'
 export type {
   ILoginPayload,
   ILoginResponse,
-  IRefreshTokenPayload,
   IRefreshTokenResponse,
 } from './auth'
 

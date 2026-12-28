@@ -20,20 +20,20 @@ func NewPasswordResetRepository(db *gorm.DB) *PasswordResetRepository {
 	}
 }
 
-// Use marks the token of a reset link as used and returns it, or gorm.ErrRecordNotFound if it is unknown,
-// expired or used. One statement, so that a link works once even with two requests at the same time.
-func (r *PasswordResetRepository) Use(tx *gorm.DB, token string) (*models.PasswordReset, error) {
-	result := tx.Model(&models.PasswordReset{}).
-		Where("token = ? AND used = ? AND expires_at > ?", token, false, time.Now()).
-		Update("used", true)
-	if result.Error != nil {
-		return nil, result.Error
-	}
-	if result.RowsAffected == 0 {
-		return nil, gorm.ErrRecordNotFound
-	}
+// FindUsable finds a reset link by its token, or gorm.ErrRecordNotFound if it is unknown, expired or used.
+func (r *PasswordResetRepository) FindUsable(token string) (*models.PasswordReset, error) {
 	var reset models.PasswordReset
-	return &reset, tx.Where("token = ?", token).First(&reset).Error
+	err := r.DB.Where("token = ? AND used = ? AND expires_at > ?", token, false, time.Now()).First(&reset).Error
+	return &reset, err
+}
+
+// Use marks a reset link as used, or returns gorm.ErrRecordNotFound if another request already did.
+func (r *PasswordResetRepository) Use(tx *gorm.DB, id uint) error {
+	result := tx.Model(&models.PasswordReset{}).Where("id = ? AND used = ?", id, false).Update("used", true)
+	if result.Error == nil && result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return result.Error
 }
 
 // InvalidateByEmail marks all password reset tokens for an email as used.
